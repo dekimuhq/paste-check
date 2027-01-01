@@ -7,6 +7,7 @@ struct Folded { text: str, starts: Vec<u64>, ends: Vec<u64> }
 // The one copy that every detector reads: all spaces, dashes and apostrophes in
 // their keyboard forms and no invisible characters. Tabs and line breaks stay. A
 // span found in the copy goes around the invisible characters inside the value.
+// A value is read both across them and as ending or starting at them.
 fn normalize(text: str) -> Folded {
     let out: str = ""
     let starts = Vec.new<u64>()
@@ -29,19 +30,12 @@ fn normalize(text: str) -> Folded {
     Folded { text: out, starts, ends }
 }
 
-// Nine to fifteen digits that only invisible characters split, as 600<U+200B>123456.
-// In the copy they are one group, which alone would not read as a phone number.
-fn split_number_spans(copy: Folded, mut out: Vec<Span>) {
-    let i: u64 = 0
-    while i < copy.text.len() {
-        let end = i
-        while end < copy.text.len() && is_digit(copy.text.byte(end)) { end = end + 1 }
-        let size = end - i
-        if size >= 9 && size <= 15 && copy.ends[end - 1] - copy.starts[i] > size {
-            out.push(Span { start: i, end, kind: 4 })
-        }
-        i = std.num.max(end, i + 1)
-    }
+// Where invisible characters were taken out: `gaps[i]` says that some stood just
+// before byte `i` of the copy. Such a place also ends a word.
+fn gaps_of(copy: Folded) -> Vec<bool> {
+    let gaps = Vec.filled(copy.text.len() + 1, false)
+    for i in 1..copy.text.len() { gaps[i] = copy.starts[i] > copy.ends[i - 1] }
+    gaps
 }
 
 // Soft hyphen, grapheme joiner, zero-width characters, direction marks and

@@ -9,13 +9,13 @@ pub struct Span { start: u64, end: u64, kind: u32 }
 // word per line. The detectors read a normalized copy of the text.
 pub fn detect(text: str, words: str) -> Vec<Span> {
     let copy = normalize(text)
+    let gaps = gaps_of(copy)
     let out = Vec.new<Span>()
     email_spans(copy.text, mut out)
-    key_spans(copy.text, mut out)
-    checked_spans(copy.text, mut out)
-    phone_spans(copy.text, mut out)
-    word_spans(copy.text, words, mut out)
-    split_number_spans(copy, mut out)
+    key_spans(copy.text, gaps, mut out)
+    checked_spans(copy.text, gaps, mut out)
+    phone_spans(copy.text, gaps, mut out)
+    word_spans(copy.text, gaps, words, mut out)
     for k in 0..out.len() {
         let span = out[k]
         out[k] = Span { start: copy.starts[span.start], end: copy.ends[span.end - 1], kind: span.kind }
@@ -182,10 +182,10 @@ fn has_at(text: str, i: u64, part: str) -> bool {
     true
 }
 
-fn key_spans(text: str, mut out: Vec<Span>) {
+fn key_spans(text: str, gaps: Vec<bool>, mut out: Vec<Span>) {
     let i: u64 = 0
     while i < text.len() {
-        let end = std.num.max(token_key_end(text, i), pem_end(text, i))
+        let end = std.num.max(token_key_end(text, gaps, i), pem_end(text, i))
         if end > i {
             out.push(Span { start: i, end, kind: 7 })
             i = end
@@ -197,8 +197,8 @@ fn key_spans(text: str, mut out: Vec<Span>) {
 
 // End of a prefixed key starting at `i`, or `i` if there is none. The prefix must
 // start a token and be followed by 16 or more token characters.
-fn token_key_end(text: str, i: u64) -> u64 {
-    if word_char_before(text, i) > 0 && !after_escape(text, i) { return i }
+fn token_key_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
+    if !starts_word(text, gaps, i) { return i }
     let prefixes = [
         "sk_live_", "sk_test_", "rk_live_", "sk-", "ghp_", "gho_", "github_pat_",
         "AKIA", "xoxb-", "xoxp-",

@@ -2,22 +2,22 @@ namespace paste_check
 
 // Phone numbers, of at most 15 digits each. They may overlap other values and one
 // another; `resolve` joins them.
-pub fn phone_spans(text: str, mut out: Vec<Span>) {
+pub fn phone_spans(text: str, gaps: Vec<bool>, mut out: Vec<Span>) {
     let i: u64 = 0
     while i < text.len() {
         let c = text.byte(i)
         let end = i
         if c == '+' {
-            end = phone_end(text, i, phone_gap(text, i + 1), true)
-        } else if is_digit(c) && starts_word(text, i) {
-            let trunk = trunk_end(text, i)
+            end = phone_end(text, gaps, i, phone_gap(text, i + 1), true)
+        } else if is_digit(c) && starts_word(text, gaps, i) {
+            let trunk = trunk_end(text, gaps, i)
             let date = date_end(text, i)
             if trunk == i && date > i {
                 i = date
                 continue
             }
             end = if date > i || cents_of_a_column(text, i) { trunk } else {
-                std.num.max(trunk, phone_end(text, i, i, false))
+                std.num.max(trunk, phone_end(text, gaps, i, i, false))
             }
         }
         if end > i { out.push(Span { start: i, end, kind: 4 }) }
@@ -26,7 +26,7 @@ pub fn phone_spans(text: str, mut out: Vec<Span>) {
 }
 
 // End of a number written with 00 in place of the plus; `i` if there is none.
-fn trunk_end(text: str, i: u64) -> u64 {
+fn trunk_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
     if byte_or_zero(text, i) != '0' || byte_or_zero(text, i + 1) != '0' { return i }
     // The cents of 5,00 and the minutes of 12:00 are not a prefix.
     if i >= 2 && !is_digit(byte_or_zero(text, i + 2)) {
@@ -35,28 +35,34 @@ fn trunk_end(text: str, i: u64) -> u64 {
     }
     let from = phone_gap(text, i + 2)
     if date_end(text, from) > from { return i }
-    phone_end(text, i, from, true)
+    phone_end(text, gaps, i, from, true)
 }
 
-// The decimals of an amount that ends a cell or a line, as in 567,89 before a tab.
+// The decimals of an amount with thousands stops that ends a cell or a line, as
+// in 1.234,56 before a tab.
 fn cents_of_a_column(text: str, i: u64) -> bool {
-    if i < 2 || text.byte(i - 1) != ',' || !is_digit(text.byte(i - 2)) { return false }
-    let end = digits_end(text, i)
+    if i < 6 || text.byte(i - 1) != ',' || text.byte(i - 5) != '.' { return false }
+    for k in i - 4..i - 1 {
+        if !is_digit(text.byte(k)) { return false }
+    }
+    let end = i
+    while is_digit(byte_or_zero(text, end)) && end - i <= 2 { end = end + 1 }
     let after = byte_or_zero(text, end)
     end - i <= 2 && (after == '\t' || after == '\n' || after == '\r')
 }
 
-// End of the digits at `i`; sixteen are enough to rule a number out.
-fn digits_end(text: str, i: u64) -> u64 {
+// End of the group of digits at `i`, which a hidden character ends too; sixteen
+// are enough to rule a number out.
+fn digits_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
     let end = i
-    while end - i <= 15 && is_digit(byte_or_zero(text, end)) { end = end + 1 }
+    while end - i <= 15 && is_digit(byte_or_zero(text, end)) && (end == i || !gaps[end]) { end = end + 1 }
     end
 }
 
 // End of the number that starts at `start` with its first digit at `from`;
 // `start` if these digit groups are not a phone number. `plus` is set for an
 // international number, with a plus or with 00.
-fn phone_end(text: str, start: u64, from: u64, plus: bool) -> u64 {
+fn phone_end(text: str, gaps: Vec<bool>, start: u64, from: u64, plus: bool) -> u64 {
     let p = from
     let end = start
     let digits: u64 = 0
@@ -64,16 +70,16 @@ fn phone_end(text: str, start: u64, from: u64, plus: bool) -> u64 {
     let size: u64 = 0    // digits in the group before
     let marks: u64 = 0   // full stops and slashes passed
     while is_digit(byte_or_zero(text, p)) {
-        let q = digits_end(text, p)
+        let q = digits_end(text, gaps, p)
         if groups > 0 {
             let before = text.byte(p - 1)
             // A date stands apart; after a prefix, 12 10 2012 is too early to be one.
             let apart = !is_date_mark(before)
             if apart && (!plus || digits >= 8) && date_end(text, p) > p { break }
             if before == '.' {
-                // 4111.11 and a lone .12 at the end are the decimals of an amount.
+                // A lone .12 at the end is the decimals of an amount, as in 4111.11.
                 let last = q - p <= 2 && !(byte_or_zero(text, q) == '.' && is_digit(byte_or_zero(text, q + 1)))
-                if !plus && last && (size >= 4 || marks == 0) { break }
+                if !plus && last && marks == 0 { break }
             }
             if before == '.' || before == '/' { marks = marks + 1 }
         }
@@ -209,7 +215,7 @@ fn step(next: Map<u64, u64>, back: Vec<u64>, node: u64, byte: u64) -> u64 {
 
 // Listed words (one per line) that stand as whole words, in any letter case.
 // `text` is a normalized copy.
-pub fn word_spans(text: str, words: str, mut out: Vec<Span>) {
+pub fn word_spans(text: str, gaps: Vec<bool>, words: str, mut out: Vec<Span>) {
     let list = build(words)
     if list.entry.len() == 1 { return }
     let folded = fold(text)
@@ -219,11 +225,11 @@ pub fn word_spans(text: str, words: str, mut out: Vec<Span>) {
         let found = if list.entry[node] > 0 { node } else { list.shorter[node] }
         if found == 0 { continue }
         let end = folded.ends[i]
-        if word_char_before(text, end) > 0 && word_char_at(text, end) > 0 { continue }
+        if word_char_before(text, end) > 0 && !ends_word(text, gaps, end) { continue }
         // The longest word with a free start covers the shorter ones.
         while found > 0 {
             let start = folded.starts[i + 1 - list.entry[found]]
-            if word_char_at(text, start) == 0 || starts_word(text, start) {
+            if word_char_at(text, start) == 0 || starts_word(text, gaps, start) {
                 out.push(Span { start, end, kind: 8 })
                 break
             }
@@ -414,7 +420,8 @@ test "words as written in documents" {
     for hidden in ["\u{AD}", "\u{200B}", "\u{200C}", "\u{200D}", "\u{2060}", "\u{FEFF}"] {
         assert found("(Kowal${hidden}ski)", words) == "8:Kowal${hidden}ski"
         // A hidden character does not make a word boundary.
-        assert found("x${hidden}Kowalski Kowalski${hidden}x", words) == ""
+        // It may also stand between two words.
+        assert found("x${hidden}Kowalski Kowalski${hidden}x", words) == "8:Kowalski|8:Kowalski"
     }
     for blank in ["\u{2002}", "\u{2003}", "\u{3000}", "\u{B}", "\u{C}"] {
         assert found("Jan${blank}Kowalski", "jan kowalski") == "8:Jan${blank}Kowalski"
@@ -461,6 +468,39 @@ test "mixed separators" {
     }
     assert found("1.234.567,89; 12.345,60; 1234567.89; 123456.7; 4111.11\n1111.11", "") == ""
     assert found("01/01/2027\u{2013}31/01/2027, 01.01.2027-31.01.2027", "") == ""
+}
+
+test "a hidden character also ends a word" {
+    let iban = "ES9121000418450200051332"
+    let card = "4111111111111111"
+    let key = "sk-${"Q".repeat(20)}"
+    let pesel = "44051401359"
+    for mark in ["\u{200B}", "\u{200E}", "\u{AD}", "\u{2060}"] {
+        assert found("IBAN${mark}${iban}", "") == "2:${iban}"
+        assert found("${iban}${mark}EUR", "") == "2:${iban}"
+        assert found("card${mark}${card}", "") == "3:${card}"
+        assert found("${card}${mark}${card}", "") == "3:${card}|3:${card}"
+        assert found("key${mark}${key}", "") == "7:${key}"
+        assert found("id${mark}12345678Z${mark}ok", "") == "6:12345678Z"
+        assert found("VAT${mark}DE123456789${mark}x", "") == "5:DE123456789"
+        assert found("PESEL${mark}${pesel}", "") == "6:${pesel}"
+        assert found("${pesel}${mark}${pesel}", "") == "6:${pesel}|6:${pesel}"
+        assert found("tel${mark}600 123 456", "") == "4:600 123 456"
+        assert found("id${mark}Kowalski${mark}x", "kowalski") == "8:Kowalski"
+        // Both readings at once: one between the tokens, one inside the value.
+        assert found("key${mark}sk-${"Q".repeat(10)}${mark}${"Q".repeat(10)}", "")
+            == "7:sk-${"Q".repeat(10)}${mark}${"Q".repeat(10)}"
+        // A number glued to more digits by a hidden character stays a phone number.
+        let phone = "+34 600 123 456"
+        assert found("${phone}${mark}12345678Z", "").starts_with("4:${phone}")
+    }
+}
+
+test "full stops and cells" {
+    leaks("0171.123456.7", "", 4)
+    leaks("1234.5678.9", "", 4)
+    assert found("a 1,91\t123 45 67", "") == "4:91\t123 45 67"
+    assert found("1.234.567,89\t4.111.111,11", "") == ""
 }
 
 @timeout(ms: 60000)

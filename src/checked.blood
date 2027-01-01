@@ -2,14 +2,14 @@ namespace paste_check
 
 // Values that a check digit or a fixed national format confirms. As in the key
 // rules, a value must start and end outside a word.
-pub fn checked_spans(text: str, mut out: Vec<Span>) {
+pub fn checked_spans(text: str, gaps: Vec<bool>, mut out: Vec<Span>) {
     for i in 0..text.len() {
-        if !starts_word(text, i) { continue }
-        add(mut out, i, iban_end(text, i), 2)
-        add(mut out, i, card_end(text, i), 3)
-        add(mut out, i, vat_end(text, i), 5)
-        add(mut out, i, std.num.max(dni_end(text, i), nie_end(text, i)), 6)
-        add(mut out, i, pesel_end(text, i), 6)
+        if !starts_word(text, gaps, i) { continue }
+        add(mut out, i, iban_end(text, gaps, i), 2)
+        add(mut out, i, card_end(text, gaps, i), 3)
+        add(mut out, i, vat_end(text, gaps, i), 5)
+        add(mut out, i, std.num.max(dni_end(text, gaps, i), nie_end(text, gaps, i)), 6)
+        add(mut out, i, pesel_end(text, gaps, i), 6)
     }
 }
 
@@ -18,11 +18,11 @@ fn add(mut out: Vec<Span>, start: u64, end: u64, kind: u32) {
     if end > start { out.push(Span { start, end, kind }) }
 }
 
-fn starts_word(text: str, i: u64) -> bool {
-    word_char_before(text, i) == 0 || after_escape(text, i)
+fn starts_word(text: str, gaps: Vec<bool>, i: u64) -> bool {
+    gaps[i] || word_char_before(text, i) == 0 || after_escape(text, i)
 }
 
-fn ends_word(text: str, i: u64) -> bool { word_char_at(text, i) == 0 }
+fn ends_word(text: str, gaps: Vec<bool>, i: u64) -> bool { gaps[i] || word_char_at(text, i) == 0 }
 
 fn is_ascii_upper(c: u8) -> bool { c >= 'A' && c <= 'Z' }
 
@@ -108,7 +108,7 @@ fn date_end(text: str, i: u64) -> u64 {
 fn is_year(n: u64) -> bool { n >= 1900 && n <= 2099 }
 
 // End of the longest run from `i`, in groups, whose mod-97 check holds; `i` if none.
-fn iban_end(text: str, i: u64) -> u64 {
+fn iban_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
     let first = byte_or_zero(text, i)
     let second = byte_or_zero(text, i + 1)
     if !is_ascii_letter(first) || !is_ascii_letter(second) { return i }
@@ -140,7 +140,7 @@ fn iban_end(text: str, i: u64) -> u64 {
         }
         end = next + 1
         count = count + 1
-        if count >= 15 && ends_word(text, end) {
+        if count >= 15 && ends_word(text, gaps, end) {
             let r = (rest * 100 + letter_value(first)) % 97
             r = (r * 100 + letter_value(second)) % 97
             r = (r * 100 + (tens - '0').to_u64() * 10 + (units - '0').to_u64()) % 97
@@ -153,7 +153,7 @@ fn iban_end(text: str, i: u64) -> u64 {
 fn letter_value(c: u8) -> u64 { (upper(c) - 'A').to_u64() + 10 }
 
 // End of the longest run of 13 to 19 digits from `i` that passes the Luhn check.
-fn card_end(text: str, i: u64) -> u64 {
+fn card_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
     if !is_digit(byte_or_zero(text, i)) || date_end(text, i) > i { return i }
     let end = i
     let group: u64 = 0   // digits since the last gap
@@ -180,7 +180,7 @@ fn card_end(text: str, i: u64) -> u64 {
         other = b
         end = next + 1
         count = count + 1
-        if count >= 13 && plain % 10 == 0 && ends_word(text, end) { best = end }
+        if count >= 13 && plain % 10 == 0 && ends_word(text, gaps, end) { best = end }
     }
     best
 }
@@ -238,7 +238,7 @@ fn matches_format(body: str, formats: str) -> bool {
     false
 }
 
-fn vat_end(text: str, i: u64) -> u64 {
+fn vat_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
     let first = byte_or_zero(text, i)
     let second = byte_or_zero(text, i + 1)
     if !is_ascii_letter(first) || !is_ascii_letter(second) { return i }
@@ -266,7 +266,7 @@ fn vat_end(text: str, i: u64) -> u64 {
         } else {
             matches_format(body, formats)
         }
-        if known && ends_word(text, end) { best = end }
+        if known && ends_word(text, gaps, end) { best = end }
     }
     best
 }
@@ -285,20 +285,20 @@ fn all_digits(s: str) -> bool {
 }
 
 // A DNI: seven or eight digits, which may carry thousands stops, and the control letter.
-fn dni_end(text: str, i: u64) -> u64 {
+fn dni_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
     let (number, count, end) = id_digits(text, i)
     if count < 7 { return i }
-    control_letter_end(text, i, end, number)
+    control_letter_end(text, gaps, i, end, number)
 }
 
 // A NIE: X, Y or Z (read as 0, 1 or 2), seven digits and the control letter. The
 // old form has eight digits, the first of them 0.
-fn nie_end(text: str, i: u64) -> u64 {
+fn nie_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
     let head = upper(byte_or_zero(text, i))
     if head != 'X' && head != 'Y' && head != 'Z' { return i }
     let (number, count, end) = id_digits(text, after_gap(text, i + 1))
     if count < 7 || number >= 10000000 { return i }
-    control_letter_end(text, i, end, (head - 'X').to_u64() * 10000000 + number)
+    control_letter_end(text, gaps, i, end, (head - 'X').to_u64() * 10000000 + number)
 }
 
 // The number, digit count and end of the digits of an id at `i`. The count is 0
@@ -331,17 +331,17 @@ fn id_digits(text: str, i: u64) -> (u64, u64, u64) {
     (number, count, end)
 }
 
-fn control_letter_end(text: str, i: u64, end: u64, number: u64) -> u64 {
+fn control_letter_end(text: str, gaps: Vec<bool>, i: u64, end: u64, number: u64) -> u64 {
     let at = after_gap(text, end)
     let letters = "TRWAGMYFPDXBNJZSQVHLCKE"
-    if upper(byte_or_zero(text, at)) != letters.byte(number % 23) || !ends_word(text, at + 1) {
+    if upper(byte_or_zero(text, at)) != letters.byte(number % 23) || !ends_word(text, gaps, at + 1) {
         return i
     }
     at + 1
 }
 
 // A PESEL: ten digits weighted 1,3,7,9 and repeating, then the check digit.
-fn pesel_end(text: str, i: u64) -> u64 {
+fn pesel_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
     let weights: [u64; 4] = [1, 3, 7, 9]
     let sum: u64 = 0
     for k in 0..11 {
@@ -354,7 +354,7 @@ fn pesel_end(text: str, i: u64) -> u64 {
             return i
         }
     }
-    if ends_word(text, i + 11) { i + 11 } else { i }
+    if ends_word(text, gaps, i + 11) { i + 11 } else { i }
 }
 
 test "iban" {
