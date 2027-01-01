@@ -10,10 +10,15 @@
 <link rel="alternate" hreflang="en" href="https://check.dekimu.com/">
 <link rel="alternate" hreflang="es" href="https://check.dekimu.com/es/">
 <link rel="alternate" hreflang="pl" href="https://check.dekimu.com/pl/">
+<link rel="preload" href="/fonts/montserrat-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/montserrat-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/montserrat-900.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
+<div class="topline"></div>
+<header><div class="bar"><a class="brand" href="https://dekimu.com"><svg viewBox="0 0 120 120" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="44" stroke-opacity="0.14" stroke-width="3"/><circle cx="60" cy="60" r="28" stroke-opacity="0.35" stroke-width="5"/></g><circle cx="60" cy="60" r="13" fill="#3d8ef8"/></svg>Dekimu</a></div></header>
 <main>
   <h1>{{title}}</h1>
   <p class="intro">{{intro}}</p>
@@ -46,8 +51,12 @@
   <p class="quiet">{{made}} <a href="https://miniterms.com">miniterms</a></p>
 </main>
 <footer>
+  <span class="brand"><svg viewBox="0 0 120 120" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="44" stroke-opacity="0.14" stroke-width="3"/><circle cx="60" cy="60" r="28" stroke-opacity="0.35" stroke-width="5"/></g><circle cx="60" cy="60" r="13" fill="#3d8ef8"/></svg>© 2027 Dekimu</span>
   <a href="{{legalUrl}}">{{legal}}</a>
-  <nav aria-label="{{languages}}">{{languageLinks}}</nav>
+  <details class="lang">
+    <summary aria-label="{{languages}}">{{code}}</summary>
+    <nav aria-label="{{languages}}">{{languageLinks}}</nav>
+  </details>
 </footer>
 </body>
 </html>

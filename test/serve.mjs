@@ -6,7 +6,7 @@ import { extname } from 'node:path';
 const dist = new URL('../dist/', import.meta.url);
 const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
 const headers = Object.fromEntries(config.headers[0].headers.map(({ key, value }) => [key, value]));
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.woff2': 'font/woff2' };
 
 createServer(async (request, response) => {
   let path = new URL(request.url, 'http://localhost').pathname;
