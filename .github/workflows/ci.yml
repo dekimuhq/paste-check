@@ -25,3 +25,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood"
           echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
       - run: blood test
+      - run: node build.mjs
+        env:
+          BLOOD_WASM_LD: /usr/bin/wasm-ld-19
+      - run: node --test test/*.test.mjs
