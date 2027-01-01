@@ -400,9 +400,37 @@ function changed() {
 }
 
 // Dark unless toggled. The choice is not kept, because this page stores nothing.
-$('theme').addEventListener('click', () => {
-  document.documentElement.toggleAttribute('data-light');
+// The new theme grows as a circle from the button, as on the other Dekimu sites.
+$('theme').addEventListener('click', ({ currentTarget }) => {
+  const root = document.documentElement;
+  const change = () => root.toggleAttribute('data-light');
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    change();
+    return;
+  }
+  const box = currentTarget.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  const y = box.top + box.height / 2;
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  root.classList.add('wipe');
+  const transition = document.startViewTransition(change);
+  const done = () => root.classList.remove('wipe');
+  transition.finished.then(done, done);
+  transition.ready.then(() => root.animate(
+    { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+    { duration: 650, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', pseudoElement: '::view-transition-new(root)' },
+  )).catch(() => {});
 });
+
+// A section below the first screen rises as it scrolls into view.
+const observer = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    entry.target.classList.add('in');
+    observer.unobserve(entry.target);
+  }
+});
+for (const element of document.querySelectorAll('.reveal')) observer.observe(element);
 
 input.addEventListener('input', changed);
 words.addEventListener('input', changed);
