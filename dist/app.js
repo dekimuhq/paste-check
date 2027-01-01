@@ -128,7 +128,13 @@ function mask(text, spans, restored) {
 const STRINGS = {
   en: {
     path: '',
-    eyebrow: 'Experimental · Privacy',
+    eyebrow: 'Experimental · Built with Blood',
+    bloodHead: 'Built with Blood',
+    bloodLead: 'The part that finds what to mask is written in Blood, a programming language, and runs in your browser as WebAssembly.',
+    bloodPart: 'Finds emails, IBANs, card, phone, VAT and ID numbers, keys and your listed words.',
+    jsPart: 'Draws the screen, holds the translations and puts the labels where something was found.',
+    bloodCode: 'Read the Blood code ↗',
+    bloodAbout: 'About the Blood language ↗',
     head: 'Check before ',
     headAccent: 'you paste',
     facts: ['No account', 'Works offline', 'Open source · Apache-2.0'],
@@ -181,7 +187,13 @@ const STRINGS = {
   },
   es: {
     path: 'es/',
-    eyebrow: 'Experimental · Privacidad',
+    eyebrow: 'Experimental · Hecho con Blood',
+    bloodHead: 'Hecho con Blood',
+    bloodLead: 'La parte que encuentra lo que hay que ocultar está escrita en Blood, un lenguaje de programación, y se ejecuta en tu navegador como WebAssembly.',
+    bloodPart: 'Encuentra correos, IBAN, números de tarjeta, teléfono, IVA y documentos de identidad, claves y las palabras de tu lista.',
+    jsPart: 'Dibuja la pantalla, contiene las traducciones y coloca las etiquetas donde se ha encontrado algo.',
+    bloodCode: 'Ver el código en Blood ↗',
+    bloodAbout: 'Sobre el lenguaje Blood ↗',
     head: 'Revisa antes ',
     headAccent: 'de pegar',
     facts: ['Sin cuenta', 'Funciona sin conexión', 'Código abierto · Apache-2.0'],
@@ -234,7 +246,13 @@ const STRINGS = {
   },
   pl: {
     path: 'pl/',
-    eyebrow: 'Eksperymentalne · Prywatność',
+    eyebrow: 'Eksperymentalne · Zbudowane w Blood',
+    bloodHead: 'Zbudowane w Blood',
+    bloodLead: 'Część, która znajduje to, co trzeba zamaskować, jest napisana w języku programowania Blood i działa w przeglądarce jako WebAssembly.',
+    bloodPart: 'Znajduje adresy e-mail, numery IBAN, kart, telefonów, VAT i identyfikacyjne, klucze oraz słowa z Twojej listy.',
+    jsPart: 'Rysuje ekran, zawiera tłumaczenia i wstawia etykiety tam, gdzie coś znaleziono.',
+    bloodCode: 'Zobacz kod w Blood ↗',
+    bloodAbout: 'O języku Blood ↗',
     head: 'Sprawdź, ',
     headAccent: 'zanim wkleisz',
     facts: ['Bez konta', 'Działa offline', 'Otwarty kod · Apache-2.0'],
@@ -447,10 +465,12 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     prevent: (node) => node !== document.documentElement && node !== document.body
       && node.scrollHeight > node.clientHeight && /auto|scroll|overlay/.test(getComputedStyle(node).overflowY),
   });
-  document.querySelector('a[href="#how"]').addEventListener('click', (event) => {
-    event.preventDefault();
-    lenis.scrollTo('#how');
-  });
+  for (const link of document.querySelectorAll('a[href^="#"]')) {
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      lenis.scrollTo(link.hash, { offset: -76 });
+    });
+  }
 }
 
 input.addEventListener('input', changed);

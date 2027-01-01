@@ -162,10 +162,12 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     prevent: (node) => node !== document.documentElement && node !== document.body
       && node.scrollHeight > node.clientHeight && /auto|scroll|overlay/.test(getComputedStyle(node).overflowY),
   });
-  document.querySelector('a[href="#how"]').addEventListener('click', (event) => {
-    event.preventDefault();
-    lenis.scrollTo('#how');
-  });
+  for (const link of document.querySelectorAll('a[href^="#"]')) {
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      lenis.scrollTo(link.hash, { offset: -76 });
+    });
+  }
 }
 
 input.addEventListener('input', changed);

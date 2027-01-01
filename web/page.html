@@ -24,6 +24,7 @@
   <div class="bar">
     <a class="brand" href="/{{path}}"><svg viewBox="0 0 120 120" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="44" stroke-opacity="0.14" stroke-width="1.5"/><circle cx="60" cy="60" r="28" stroke-opacity="0.35" stroke-width="2.5"/></g><circle class="dot" cx="60" cy="60" r="13"/></svg><span>Dekimu Check</span></a>
     <div class="actions">
+      <a class="link" href="#blood">Blood</a>
       <a class="link" href="#how">{{how}}</a>
       <a class="link" href="https://github.com/dekimuhq/paste-check">{{source}}</a>
       <a class="link home" href="https://dekimu.com">Dekimu ↗</a>
@@ -62,6 +63,15 @@
       <ul class="facts">{{facts}}</ul>
     </div>
   </header>
+  <section id="blood" class="section wrap reveal">
+    <h2>{{bloodHead}}</h2>
+    <p class="lead">{{bloodLead}}</p>
+    <ul class="rows named">
+      <li><span>Blood</span>{{bloodPart}}</li>
+      <li><span>JavaScript</span>{{jsPart}}</li>
+    </ul>
+    <p class="more"><a href="https://github.com/dekimuhq/paste-check/tree/main/src">{{bloodCode}}</a><a href="https://github.com/anomalyco/blood">{{bloodAbout}}</a></p>
+  </section>
   <section id="how" class="section wrap reveal">
     <h2>{{how}}</h2>
     <ul class="rows">{{howSteps}}</ul>
