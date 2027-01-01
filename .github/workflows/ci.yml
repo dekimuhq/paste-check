@@ -28,4 +28,11 @@ jobs:
       - run: node build.mjs
         env:
           BLOOD_WASM_LD: /usr/bin/wasm-ld-19
+      - name: The committed dist/ is what the sources build
+        run: |
+          git add --intent-to-add dist
+          git diff --exit-code dist
       - run: node --test test/*.test.mjs
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
