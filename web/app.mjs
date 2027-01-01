@@ -98,7 +98,9 @@ function check() {
   try {
     engine ??= createEngine(Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0)));
     const normalized = input.value.normalize('NFC');
-    spans = engine.find(normalized, words.value);
+    // Each line as written, so that "Acme, Inc." matches, and also its parts.
+    const list = `${words.value}\n${words.value.replace(/[,;]/g, '\n')}`;
+    spans = engine.find(normalized, list);
     text = normalized;
     render();
   } catch {
@@ -118,10 +120,29 @@ function changed() {
 input.addEventListener('input', changed);
 words.addEventListener('input', changed);
 
+// The item that the latest single click changed.
+let clicked = null;
+
+// A double click would select the label, and the next click would end that
+// selection instead of showing the item.
+output.addEventListener('mousedown', (event) => {
+  if (event.detail > 1 && (clicked || event.target.closest('.item'))) event.preventDefault();
+});
+
 output.addEventListener('click', (event) => {
+  // A double or triple click must not leave its item revealed. A shorter
+  // original may no longer be under the pointer, so the item is remembered.
+  if (event.detail > 1) {
+    if (clicked?.isConnected && restored.has(Number(clicked.dataset.span))) toggle(clicked);
+    return;
+  }
+  clicked = null;
   const item = event.target.closest('.item');
   // Not when the click ends a selection.
-  if (item && document.getSelection().isCollapsed) toggle(item);
+  if (item && document.getSelection().isCollapsed) {
+    clicked = item;
+    toggle(item);
+  }
 });
 output.addEventListener('keydown', (event) => {
   if (!event.target.matches('.item') || (event.key !== 'Enter' && event.key !== ' ')) return;

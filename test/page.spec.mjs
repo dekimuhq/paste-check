@@ -135,3 +135,41 @@ test('a narrow screen does not scroll sideways', async ({ page }) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   }
 });
+
+test('listed words can be separated by commas or semicolons', async ({ page }) => {
+  await open(page);
+  await words(page).fill('Acme, Marta; Bo');
+  await input(page).fill('Acme, Marta and Bo');
+  await expect(output(page)).toHaveText('[HIDDEN 1], [HIDDEN 2] and [HIDDEN 3]');
+});
+
+test('a whole entry with a comma still matches', async ({ page }) => {
+  await open(page);
+  await words(page).fill('Acme, Inc.');
+  await input(page).fill('From Acme, Inc. today');
+  await expect(output(page)).toHaveText('From [HIDDEN 1] today');
+});
+
+test('a decomposed accent is shown composed', async ({ page }) => {
+  await open(page);
+  await input(page).fill('jose\u0301 a@b.es');
+  await expect(output(page)).toHaveText('jos\u00e9 [EMAIL 1]');
+});
+
+test('a double click does not leave an item revealed', async ({ page }) => {
+  await open(page);
+  await words(page).fill('Al');
+  for (const [text, label] of [['a@b.es', '[EMAIL 1]'], ['Al', '[HIDDEN 1]']]) {
+    await input(page).fill(text);
+    const item = page.locator('.item');
+    // Near the right edge, where a shorter original no longer is.
+    const { width } = await item.boundingBox();
+    await item.dblclick({ position: { x: width - 3, y: 5 } });
+    await expect(item).toHaveText(label);
+    await item.click();
+    await expect(item).toHaveText(text);
+    await page.waitForTimeout(600);
+    await item.dblclick();
+    await expect(item).toHaveText(label);
+  }
+});

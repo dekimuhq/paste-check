@@ -7,7 +7,7 @@ const FAILED = 0xFFFFFFFF;
 const PAGE = 65536;
 const MIB = 1048576;
 
-const compiled = () => new WebAssembly.Module(readFileSync(new URL('dist/find.wasm', root)));
+const compiled = () => new WebAssembly.Module(readFileSync(new URL('build/find.wasm', root)));
 
 // One instance. Every buffer comes from the module's own allocator: the module
 // takes all memory above its heap base for itself, so pages that the caller adds

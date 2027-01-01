@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { createEngine } from '../web/engine.mjs';
 import { mask } from '../web/mask.mjs';
 
-const wasm = readFileSync(new URL('../dist/find.wasm', import.meta.url));
+const wasm = readFileSync(new URL('../build/find.wasm', import.meta.url));
 const copy = (text, spans) => mask(text, spans, new Set()).parts.map((part) => part.text).join('');
 
 // Puts a wrapper around the exports of every instance made during a test.

@@ -1,6 +1,6 @@
-// Builds dist/. The linker for WebAssembly comes from BLOOD_WASM_LD.
+// Builds dist/, which is served, from build/find.wasm. The linker for WebAssembly comes from BLOOD_WASM_LD.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { STRINGS } from './web/strings.mjs';
 
@@ -8,19 +8,21 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const write = (path, data) => writeFileSync(new URL(path, import.meta.url), data);
 
+rmSync(new URL('dist/', import.meta.url), { recursive: true, force: true });
+mkdirSync(new URL('build/', import.meta.url), { recursive: true });
 for (const { path } of Object.values(STRINGS)) {
   mkdirSync(new URL(`dist/${path}`, import.meta.url), { recursive: true });
 }
 execFileSync(
   'blood',
-  ['build', '.', '--release', '--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '-o', 'dist/find.wasm'],
+  ['build', '.', '--release', '--target', 'wasm32-unknown-unknown', '--emit', 'cdylib', '-o', 'build/find.wasm'],
   { cwd: root, stdio: 'inherit' },
 );
 
 // One script, because loading a second file would need a connection. The
 // modules share its scope: their imports are dropped and nothing is exported.
 const inline = (path) => read(path).replace(/^import .*\n/gm, '').replace(/^export /gm, '');
-const wasm = readFileSync(new URL('dist/find.wasm', import.meta.url)).toString('base64');
+const wasm = readFileSync(new URL('build/find.wasm', import.meta.url)).toString('base64');
 write('dist/app.js', [
   `const WASM_BASE64 = '${wasm}';\n`,
   ...['web/engine.mjs', 'web/mask.mjs', 'web/strings.mjs', 'web/app.mjs'].map(inline),
