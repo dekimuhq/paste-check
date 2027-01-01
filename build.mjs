@@ -1,6 +1,6 @@
 // Builds dist/, which is served, from build/find.wasm. The linker for WebAssembly comes from BLOOD_WASM_LD.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { STRINGS } from './web/strings.mjs';
 
@@ -29,6 +29,7 @@ write('dist/app.js', [
   ...['web/engine.mjs', 'web/mask.mjs', 'web/strings.mjs', 'web/app.mjs'].map(inline),
 ].join('\n'));
 write('dist/style.css', read('web/style.css'));
+cpSync(new URL('web/fonts/', import.meta.url), new URL('dist/fonts/', import.meta.url), { recursive: true });
 
 const escape = (value) => value.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const page = read('web/page.html');
@@ -41,6 +42,7 @@ for (const [lang, strings] of Object.entries(STRINGS)) {
   };
   write(`dist/${strings.path}index.html`, page.replace(/\{\{(\w+)\}\}/g, (_, key) => {
     if (key === 'lang') return lang;
+    if (key === 'code') return lang.toUpperCase();
     if (key in html) return html[key];
     if (typeof strings[key] !== 'string') throw new Error(`no text for ${key} in ${lang}`);
     return escape(strings[key]);

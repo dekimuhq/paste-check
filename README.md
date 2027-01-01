@@ -68,4 +68,4 @@ npx playwright install chromium
 npx playwright test
 ```
 
-Apache-2.0.
+Apache-2.0. The Montserrat font in `web/fonts/` is under the SIL Open Font License; see `web/fonts/OFL.txt`.
