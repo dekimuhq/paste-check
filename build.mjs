@@ -26,10 +26,12 @@ const inline = (path) => read(path).replace(/^import .*\n/gm, '').replace(/^expo
 const wasm = readFileSync(new URL('build/find.wasm', import.meta.url)).toString('hex');
 write('dist/app.js', [
   `const WASM_HEX = '${wasm}';\n`,
+  read('web/vendor/lenis.min.js'),
   ...['web/engine.mjs', 'web/mask.mjs', 'web/strings.mjs', 'web/app.mjs'].map(inline),
 ].join('\n'));
 write('dist/style.css', read('web/style.css'));
 write('dist/icon.svg', read('web/icon.svg'));
+write('dist/lenis.LICENSE.txt', read('web/vendor/lenis.LICENSE.txt'));
 cpSync(new URL('web/fonts/', import.meta.url), new URL('dist/fonts/', import.meta.url), { recursive: true });
 
 const escape = (value) => value.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
