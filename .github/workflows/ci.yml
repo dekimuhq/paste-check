@@ -1,0 +1,38 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install LLD and Clang 19
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends lld-19 clang-19
+      - name: Install Blood 0.0.30 (checksum pinned)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/blood.tar.gz" https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-linux-x86_64.tar.gz
+          echo "634709a5df3dcea0b6922ad6d48c426cfe92987f1457c4a13e678ab4915cf1ab  $RUNNER_TEMP/blood.tar.gz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/blood"
+          tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood"
+          echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
+      - run: blood test
+      - run: node build.mjs
+        env:
+          BLOOD_WASM_LD: /usr/bin/wasm-ld-19
+      - name: The committed dist/ is what the sources build
+        run: |
+          git add --intent-to-add dist
+          git diff --exit-code dist
+      - run: node --test test/*.test.mjs
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test

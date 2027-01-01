@@ -1,0 +1,5 @@
+Package {
+    name: "paste_check"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["find"] }
+}

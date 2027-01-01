@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>{{title}}</title>
+<meta name="description" content="{{intro}}">
+<link rel="canonical" href="https://check.dekimu.com/{{path}}">
+<link rel="alternate" hreflang="en" href="https://check.dekimu.com/">
+<link rel="alternate" hreflang="es" href="https://check.dekimu.com/es/">
+<link rel="alternate" hreflang="pl" href="https://check.dekimu.com/pl/">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<main>
+  <h1>{{title}}</h1>
+  <p class="intro">{{intro}}</p>
+  <noscript><p class="error">{{noScript}}</p></noscript>
+  <div class="panes">
+    <section class="pane">
+      <label class="head" for="input">{{input}}</label>
+      <textarea id="input" class="box" placeholder="{{inputHint}}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
+    </section>
+    <section class="pane" aria-labelledby="output-label">
+      <div class="head">
+        <h2 id="output-label">{{output}}</h2>
+        <span id="copy-status" role="status"></span>
+        <button id="copy" type="button" disabled>{{copy}}</button>
+      </div>
+      <div id="output" class="box" translate="no" role="group" aria-labelledby="output-label" aria-describedby="output-help"></div>
+    </section>
+  </div>
+  <p id="output-help" class="quiet">{{outputHelp}}</p>
+  <label class="head" for="words">{{words}}</label>
+  <textarea id="words" rows="2" placeholder="{{wordsHint}}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
+  <p id="error" class="error" role="alert"></p>
+  <p id="summary" role="status"></p>
+  <p class="limit">{{limit}} <span class="quiet">{{alsoMissed}}</span></p>
+  <p class="local">{{local}}</p>
+  <details>
+    <summary>{{how}}</summary>
+    <ul>{{howSteps}}</ul>
+  </details>
+  <p class="quiet">{{made}} <a href="https://miniterms.com">miniterms</a></p>
+</main>
+<footer>
+  <a href="{{legalUrl}}">{{legal}}</a>
+  <nav aria-label="{{languages}}">{{languageLinks}}</nav>
+</footer>
+</body>
+</html>

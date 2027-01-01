@@ -1,0 +1,85 @@
+namespace paste_check
+
+// A rewritten copy of a text. For each byte of it, `starts` and `ends` give the
+// bytes of the original it came from.
+struct Folded { text: str, starts: Vec<u64>, ends: Vec<u64> }
+
+// The one copy that every detector reads: all spaces, dashes and apostrophes in
+// their keyboard forms, no invisible characters, no reply quote marks at the start
+// of a line and encoded at and plus signs written out. Tabs and line breaks stay. A
+// span found in the copy goes around the invisible characters inside the value.
+// A value is read both across them and as ending or starting at them.
+fn normalize(text: str) -> Folded {
+    let out: str = ""
+    let starts = Vec.new<u64>()
+    let ends = Vec.new<u64>()
+    let i: u64 = 0
+    let quoting = false   // after a line break, where ">" quotes a reply
+    while i < text.len() {
+        let next = std.text.decode_char(text, i)
+        let c: u32 = next.c
+        let after = i + next.len
+        let code = encoded_sign(text, i)
+        if code.1 > 0 {
+            c = code.0
+            after = i + code.1
+        }
+        if !is_hidden(c) && !(quoting && c == 62) {
+            let form = keyboard_form(c)
+            quoting = form == 10 || form == 13 || (quoting && (form == 32 || form == 9))
+            let before = out.len()
+            out.push_scalar(form)
+            for _ in before..out.len() {
+                starts.push(i)
+                ends.push(after)
+            }
+        }
+        i = after
+    }
+    Folded { text: out, starts, ends }
+}
+
+// The at or plus sign written at `i` as %40, %2B, \u0040 or \u002B, and the bytes
+// it takes there; a length of 0 if there is none.
+fn encoded_sign(text: str, i: u64) -> (u32, u64) {
+    let c = text.byte(i)
+    if c == '%' {
+        if has_at(text, i + 1, "40") { return (64, 3) }
+        if has_at(text, i + 1, "2B") || has_at(text, i + 1, "2b") { return (43, 3) }
+    } else if c == '\\' {
+        if has_at(text, i + 1, "u0040") { return (64, 6) }
+        if has_at(text, i + 1, "u002B") || has_at(text, i + 1, "u002b") { return (43, 6) }
+    }
+    (0, 0)
+}
+
+// Where invisible characters were taken out: `gaps[i]` says that some stood just
+// before byte `i` of the copy. Such a place also ends a word.
+fn gaps_of(copy: Folded) -> Vec<bool> {
+    let gaps = Vec.filled(copy.text.len() + 1, false)
+    for i in 1..copy.text.len() { gaps[i] = copy.starts[i] > copy.ends[i - 1] }
+    gaps
+}
+
+// Soft hyphen, grapheme joiner, zero-width characters, direction marks and
+// controls, word joiner, invisible operators, variation selectors and byte order
+// mark.
+fn is_hidden(c: u32) -> bool {
+    c == 173 || c == 847 || c == 1564 || (c >= 65024 && c <= 65039) || (c >= 8203 && c <= 8207) || (c >= 8234 && c <= 8238)
+        || (c >= 8288 && c <= 8292) || (c >= 8294 && c <= 8297) || c == 65279
+}
+
+fn keyboard_form(c: u32) -> u32 {
+    // The line and paragraph separators.
+    if c == 8232 || c == 8233 { return 10 }
+    // Vertical tab, form feed and every Unicode space.
+    if c == 11 || c == 12 || c == 160 || c == 5760 || (c >= 8192 && c <= 8202) || c == 8239
+        || c == 8287 || c == 12288 {
+        return 32
+    }
+    // U+2010 to U+2015 and the minus sign.
+    if (c >= 8208 && c <= 8213) || c == 8722 { return 45 }
+    // Typographic apostrophes, the modifier letter and the acute accent.
+    if c == 8216 || c == 8217 || c == 700 || c == 180 { return 39 }
+    c
+}

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Check before you paste</title>
+<meta name="description" content="Helps you remove personal details and secrets before you paste text into an AI chat or a support ticket. For businesses and freelancers.">
+<link rel="canonical" href="https://check.dekimu.com/">
+<link rel="alternate" hreflang="en" href="https://check.dekimu.com/">
+<link rel="alternate" hreflang="es" href="https://check.dekimu.com/es/">
+<link rel="alternate" hreflang="pl" href="https://check.dekimu.com/pl/">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<main>
+  <h1>Check before you paste</h1>
+  <p class="intro">Helps you remove personal details and secrets before you paste text into an AI chat or a support ticket. For businesses and freelancers.</p>
+  <noscript><p class="error">This page needs JavaScript. The work is done in your browser.</p></noscript>
+  <div class="panes">
+    <section class="pane">
+      <label class="head" for="input">Your text</label>
+      <textarea id="input" class="box" placeholder="Paste your text here" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
+    </section>
+    <section class="pane" aria-labelledby="output-label">
+      <div class="head">
+        <h2 id="output-label">Masked copy</h2>
+        <span id="copy-status" role="status"></span>
+        <button id="copy" type="button" disabled>Copy</button>
+      </div>
+      <div id="output" class="box" translate="no" role="group" aria-labelledby="output-label" aria-describedby="output-help"></div>
+    </section>
+  </div>
+  <p id="output-help" class="quiet">Select a masked item to show the original. Select it again to mask it.</p>
+  <label class="head" for="words">Also hide these words</label>
+  <textarea id="words" rows="2" placeholder="One per line or separated by commas, for example a client or a person" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
+  <p id="error" class="error" role="alert"></p>
+  <p id="summary" role="status"></p>
+  <p class="limit">Names are only hidden if you list them, and other forms of a name must be listed too. It can miss things: read the result before you send it. <span class="quiet">It does not find names or street addresses by itself. Numbers written without spaces or a + may be missed.</span></p>
+  <p class="local">This page does not send your text anywhere.</p>
+  <details>
+    <summary>How to check</summary>
+    <ul><li>Load this page, disconnect from the internet, then paste and copy. It still works.</li><li>Or open your browser’s developer tools, go to the Network tab and paste. No request is made.</li><li>Browser extensions and clipboard tools can read what you paste on any page, including this one.</li></ul>
+  </details>
+  <p class="quiet">Made by Dekimu · privacy pages for your site: <a href="https://miniterms.com">miniterms</a></p>
+</main>
+<footer>
+  <a href="https://dekimu.com/legal">Legal</a>
+  <nav aria-label="Language"><a href="/" hreflang="en" lang="en" aria-current="page">EN</a><a href="/es/" hreflang="es" lang="es">ES</a><a href="/pl/" hreflang="pl" lang="pl">PL</a></nav>
+</footer>
+</body>
+</html>

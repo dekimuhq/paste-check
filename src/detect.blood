@@ -1,0 +1,493 @@
+namespace paste_check
+
+// Byte offsets into the text, end exclusive.
+// kind: 1 EMAIL, 2 IBAN, 3 CARD, 4 PHONE, 5 VAT, 6 ID, 7 KEY, 8 WORD
+@derive(Copy)
+pub struct Span { start: u64, end: u64, kind: u32 }
+
+// Spans are byte offsets into `text`, sorted and not overlapping. `words` has one
+// word per line. The detectors read a normalized copy of the text.
+pub fn detect(text: str, words: str) -> Vec<Span> {
+    let copy = normalize(text)
+    let gaps = gaps_of(copy)
+    let out = Vec.new<Span>()
+    email_spans(copy.text, mut out)
+    key_spans(copy.text, gaps, mut out)
+    checked_spans(copy.text, gaps, mut out)
+    phone_spans(copy.text, gaps, mut out)
+    word_spans(copy.text, gaps, words, mut out)
+    for k in 0..out.len() {
+        let span = out[k]
+        out[k] = Span { start: copy.starts[span.start], end: copy.ends[span.end - 1], kind: span.kind }
+    }
+    // Again on the original, where %40 is not yet an "@": in "a%40b@c.com" the copy
+    // finds only "b@c.com". resolve joins the two.
+    email_spans(text, mut out)
+    resolve(mut out)
+    out
+}
+
+fn is_ascii_letter(c: u8) -> bool { (c >= 65 && c <= 90) || (c >= 97 && c <= 122) }
+
+fn is_digit(c: u8) -> bool { c >= 48 && c <= 57 }
+
+// Bytes taken by a non-ASCII letter or combining mark at `i`; 0 if there is none.
+// Covers Latin (with Polish and Spanish marks and U+1E00), Greek and Cyrillic.
+// Quotes and dashes such as „ » — are not among them.
+fn wide_letter(text: str, i: u64) -> u64 {
+    if i + 1 >= text.len() { return 0 }
+    let lead = text.byte(i)
+    let next = text.byte(i + 1)
+    if !is_continuation(next) { return 0 }
+    // U+1E00 to U+1EFF take three bytes.
+    if lead == 225 {
+        return if next >= 184 && next <= 187 && i + 2 < text.len() && is_continuation(text.byte(i + 2)) { 3 } else { 0 }
+    }
+    // 0xC3 0x97 is × and 0xC3 0xB7 is ÷.
+    if lead == 195 { return if next != 151 && next != 183 { 2 } else { 0 } }
+    // 0xCC and 0xCD hold the combining marks; 0xCD 0xBE is the Greek question mark.
+    if lead == 205 && next == 190 { return 0 }
+    if (lead >= 196 && lead <= 201) || (lead >= 204 && lead <= 211) { 2 } else { 0 }
+}
+
+fn is_continuation(c: u8) -> bool { c >= 128 && c <= 191 }
+
+// Bytes taken by the letter or digit that ends just before `i`; 0 if there is none.
+fn word_char_before(text: str, i: u64) -> u64 {
+    if i == 0 { return 0 }
+    let c = text.byte(i - 1)
+    if is_ascii_letter(c) || is_digit(c) { return 1 }
+    if i >= 2 && wide_letter(text, i - 2) == 2 { return 2 }
+    if i >= 3 && wide_letter(text, i - 3) == 3 { return 3 }
+    0
+}
+
+// Bytes taken by the letter or digit that starts at `i`; 0 if there is none.
+fn word_char_at(text: str, i: u64) -> u64 {
+    if i >= text.len() { return 0 }
+    let c = text.byte(i)
+    if is_ascii_letter(c) || is_digit(c) { return 1 }
+    wide_letter(text, i)
+}
+
+fn email_spans(text: str, mut out: Vec<Span>) {
+    for at in 0..text.len() {
+        if text.byte(at) != '@' { continue }
+        let end = domain_end(text, at + 1)
+        let start = local_start(text, at, end)
+        if start < at && end > at + 1 {
+            out.push(Span { start, end, kind: 1 })
+        }
+    }
+}
+
+// Start of the local part that ends at `at`, in an address whose domain ends at `end`.
+fn local_start(text: str, at: u64, end: u64) -> u64 {
+    let i = at
+    while i > 0 {
+        let width = word_char_before(text, i)
+        if width > 0 {
+            i = i - width
+        } else if is_local_mark(text.byte(i - 1)) || starts_encoded_sign(text, i - 1) {
+            i = i - 1
+        } else {
+            break
+        }
+    }
+    i = after_opener(text, i, at, end)
+    // A leading full stop, quote, star or brace belongs to the text around.
+    // Found once, so that a long run of wrappers is not scanned again for each one.
+    let brace = last_closing_brace(text, i, at)
+    while i < at && is_wrapper(text.byte(i), i < brace) { i = i + 1 }
+    i
+}
+
+// Position of the last `}` in `from..to`; `from` if there is none.
+fn last_closing_brace(text: str, from: u64, to: u64) -> u64 {
+    let last = from
+    for k in from..to {
+        if text.byte(k) == '}' { last = k }
+    }
+    last
+}
+
+// The backslash of \u0040 or \u002B, as written inside an address.
+fn starts_encoded_sign(text: str, i: u64) -> bool {
+    text.byte(i) == '\\' && encoded_sign(text, i).1 > 0
+}
+
+// In `to='a@b.es'` the quote before the address is inside the run of local
+// characters. The matching mark after the domain shows that it is a wrapper.
+fn after_opener(text: str, from: u64, at: u64, end: u64) -> u64 {
+    if end >= text.len() { return from }
+    let close = text.byte(end)
+    let open: u8 = if close == '}' { '{' } else { close }
+    if open != '\'' && open != '`' && open != '*' && open != '{' { return from }
+    for p in from..at {
+        // Inside a word it is not an opener, as in o'brien.
+        if text.byte(p) == open && (p == from || word_char_before(text, p) == 0) { return p + 1 }
+    }
+    from
+}
+
+// `closed` says that a `}` follows inside the local part: `{x}@x.com` is an
+// address, while `{a@b.es` is an address after a brace.
+fn is_wrapper(c: u8, closed: bool) -> bool {
+    if c == '{' { return !closed }
+    c == '.' || c == '\'' || c == '`' || c == '*'
+}
+
+// The characters RFC 5322 allows in a local part besides letters and digits.
+fn is_local_mark(c: u8) -> bool {
+    c == '.' || c == '!' || c == '#' || c == '$' || c == '%' || c == '&' || c == '\''
+        || c == '*' || c == '+' || c == '-' || c == '/' || c == '=' || c == '?' || c == '^'
+        || c == '_' || c == '`' || c == '{' || c == '|' || c == '}' || c == '~'
+}
+
+// End of the longest domain starting at `from` that has a dot and a last label of
+// two or more letters, or a punycode one; `from` itself if there is none.
+fn domain_end(text: str, from: u64) -> u64 {
+    if word_char_at(text, from) == 0 { return from }
+    let i = from
+    let label = from       // start of the current label
+    let letters: u64 = 0   // letters in the current label
+    let other = false      // the current label has a digit, hyphen or underscore
+    let puny = false       // the current label is a punycode one
+    let dots: u64 = 0
+    let best = from
+    while i < text.len() {
+        let c = text.byte(i)
+        let width = word_char_at(text, i)
+        if width > 0 {
+            if is_digit(c) { other = true } else { letters = letters + 1 }
+            i = i + width
+        } else if c == '-' || c == '_' {
+            other = true
+            if c == '_' { puny = false }
+            i = i + 1
+        } else if c == '.' && i > label {
+            i = i + 1
+            label = i
+            letters = 0
+            other = false
+            puny = has_at(text, i, "xn--") || has_at(text, i, "XN--")
+            dots = dots + 1
+        } else {
+            break
+        }
+        let named = letters >= 2 && !other
+        let encoded = puny && i - label > 4 && text.byte(i - 1) != '-'
+        if dots > 0 && (named || encoded) { best = i }
+    }
+    best
+}
+
+fn has_at(text: str, i: u64, part: str) -> bool {
+    if i > text.len() || part.len() > text.len() - i { return false }
+    for k in 0..part.len() {
+        if text.byte(i + k) != part.byte(k) { return false }
+    }
+    true
+}
+
+fn key_spans(text: str, gaps: Vec<bool>, mut out: Vec<Span>) {
+    let i: u64 = 0
+    while i < text.len() {
+        let end = token_key_end(text, gaps, i)
+        if end > i {
+            out.push(Span { start: i, end, kind: 7 })
+            i = end
+        } else {
+            i = i + 1
+        }
+    }
+    pem_spans(text, mut out)
+    jwt_spans(text, gaps, mut out)
+}
+
+// On its own pass: a block glued to a prefixed key starts inside that key.
+fn pem_spans(text: str, mut out: Vec<Span>) {
+    let i: u64 = 0
+    while i < text.len() {
+        let end = pem_end(text, i)
+        if end > i {
+            out.push(Span { start: i, end, kind: 7 })
+            i = end
+        } else {
+            i = i + 1
+        }
+    }
+}
+
+// End of a prefixed key starting at `i`, or `i` if there is none. The prefix must
+// start a token and be followed by 16 or more token characters.
+fn token_key_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
+    if !starts_word(text, gaps, i) { return i }
+    let prefixes = [
+        "sk_live_", "sk_test_", "rk_live_", "rk_test_", "sk-", "ghp_", "gho_", "ghs_", "ghu_",
+        "ghr_", "github_pat_", "AKIA", "ASIA", "xoxb-", "xoxp-", "xoxe-", "xapp-", "whsec_", "AIza",
+        "glpat-", "npm_", "hf_", "SG.", "https://hooks.slack.com/services/",
+    ]
+    for prefix in prefixes {
+        if has_at(text, i, prefix) {
+            let from = i + prefix.len()
+            let end = from
+            // Characters a format has besides the token characters.
+            let more = if has_at(text, i, "SG.") {
+                "."
+            } else if has_at(text, i, "https") {
+                "/"
+            } else if has_at(text, i, "whsec_") {
+                "+/="
+            } else {
+                ""
+            }
+            // "ASIA" also starts ordinary capitalised words with hyphens.
+            let capitals = has_at(text, i, "ASIA")
+            while end < text.len() {
+                let c = text.byte(end)
+                let takes = if capitals { is_digit(c) || (c >= 'A' && c <= 'Z') } else { is_token_char(c) || is_one_of(c, more) }
+                if !takes { break }
+                end = end + 1
+            }
+            // The full stop or slash of the sentence around is not part of it.
+            while end > from && (text.byte(end - 1) == '.' || text.byte(end - 1) == '/') { end = end - 1 }
+            if end - from >= 16 { return end }
+        }
+    }
+    i
+}
+
+fn is_one_of(c: u8, set: str) -> bool {
+    for k in 0..set.len() {
+        if set.byte(k) == c { return true }
+    }
+    false
+}
+
+fn token_run_end(text: str, i: u64) -> u64 {
+    let end = i
+    while end < text.len() && is_token_char(text.byte(end)) { end = end + 1 }
+    end
+}
+
+// JSON web tokens, as eyJ….eyJ….signature. Found from the full stop before the
+// second part, so that a long run without one is not scanned for every "eyJ".
+fn jwt_spans(text: str, gaps: Vec<bool>, mut out: Vec<Span>) {
+    let head = "ey${"J"}"
+    let middle = ".${head}"
+    for dot in 0..text.len() {
+        if !has_at(text, dot, middle) { continue }
+        let second = token_run_end(text, dot + 1)
+        if second >= text.len() || text.byte(second) != '.' { continue }
+        let run = dot
+        while run > 0 && is_token_char(text.byte(run - 1)) { run = run - 1 }
+        for i in run..dot {
+            if has_at(text, i, head) && starts_word(text, gaps, i) {
+                out.push(Span { start: i, end: token_run_end(text, second + 1), kind: 7 })
+                break
+            }
+        }
+    }
+}
+
+// Whether an escape such as \n, \u0026, %3D or %253D ends just before `i`.
+fn after_escape(text: str, i: u64) -> bool {
+    if i >= 2 && text.byte(i - 2) == '\\' {
+        let c = text.byte(i - 1)
+        if c == 'n' || c == 'r' || c == 't' { return true }
+    }
+    if i >= 6 && has_at(text, i - 6, r#"\u"#) && all_hex(text, i - 4, i) { return true }
+    if i >= 5 && has_at(text, i - 5, "%25") && all_hex(text, i - 2, i) { return true }
+    i >= 3 && text.byte(i - 3) == '%' && all_hex(text, i - 2, i)
+}
+
+fn all_hex(text: str, from: u64, to: u64) -> bool {
+    for k in from..to {
+        if !is_hex(text.byte(k)) { return false }
+    }
+    true
+}
+
+fn is_hex(c: u8) -> bool {
+    is_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+}
+
+fn is_token_char(c: u8) -> bool {
+    is_ascii_letter(c) || is_digit(c) || c == '_' || c == '-'
+}
+
+// End of a private key block starting at `i`, or `i` if there is none. A block with
+// no END line runs to the end of the text.
+fn pem_end(text: str, i: u64) -> u64 {
+    let begin = "-----BEGIN "
+    if !has_at(text, i, begin) { return i }
+    let from = i + begin.len()
+    let dashes = "-----"
+    let to = from
+    // The label is short and stays on its line.
+    while to < text.len() && to - from < 64 && text.byte(to) != '\n' && !has_at(text, to, dashes) {
+        to = to + 1
+    }
+    if !has_at(text, to, dashes) { return i }
+    let label = text[from..to].clone()
+    if !label.contains("PRIVATE ${"KEY"}") { return i }
+    let last = "-----END ${label}-----"
+    try { text.find_from(last, to)? + last.len() } catch { NotFound => text.len() }
+}
+
+fn found(text: str, words: str) -> str {
+    let out: str = ""
+    for span in detect(text, words) {
+        if !out.is_empty() { out.push("|") }
+        let value = text[span.start..span.end].clone()
+        out.push("${span.kind}:${value}")
+    }
+    out
+}
+
+test "email" {
+    assert found("żółć <a@b.es>, ok.", "") == "1:a@b.es"
+    assert found("write to jan.kowalski+x@firma.com.pl.", "") == "1:jan.kowalski+x@firma.com.pl"
+    assert found("price 3@ and a@b", "") == ""
+}
+
+test "email edges" {
+    // A Polish or Spanish letter belongs to the address: no half is left unmasked.
+    assert found("józef.żak@łódź.pl", "") == "1:józef.żak@łódź.pl"
+    assert found("„a@b.es” «c@d.pl»", "") == "1:a@b.es|1:c@d.pl"
+    assert found("'a@b.es'", "") == "1:a@b.es"
+    assert found("a@b.es.2", "") == "1:a@b.es"
+    assert found("npm i pkg@1.2.3", "") == ""
+}
+
+test "keys" {
+    // Assemble every sample at run time, so no secret-shaped literal is ever committed.
+    let body = "abcdefghij".repeat(4)
+    let (gh_head, aws_head) = ("gh", "AK")
+    let gh = "${gh_head}p_${body}"
+    assert found("k=${gh}", "") == "7:${gh}"
+    let aws = "${aws_head}IA${"Q".repeat(16)}"
+    assert found(aws, "") == "7:${aws}"
+    let edge = "-".repeat(5)
+    let label = "PRIVATE ${"KEY"}"
+    let pem = "${edge}BEGIN ${label}${edge}\nMIIB\n${edge}END ${label}${edge}"
+    assert found(pem, "") == "7:${pem}"
+    assert found("the sk- prefix and AKIA alone", "") == ""
+}
+
+test "key edges" {
+    let body = "abcdefghij".repeat(4)
+    // A prefix must start a token.
+    let letters = "abcdefghijklmnopqrstu"
+    assert found("task-${letters}", "") == ""
+    assert found("żsk-${body}", "") == ""
+    for prefix in ["sk_live_", "sk_test_", "rk_live_", "sk-", "ghp_", "gho_", "github_pat_", "AKIA", "xoxb-", "xoxp-"] {
+        let key = "${prefix}${"Q".repeat(16)}"
+        assert found("(${key}).", "") == "7:${key}"
+        assert found("${prefix}${"Q".repeat(15)}", "") == ""
+    }
+    // A block with no END line runs to the end of the text.
+    let edge = "-".repeat(5)
+    let open = "${edge}BEGIN RSA PRIVATE ${"KEY"}${edge}\nMIIB\nzażółć"
+    assert found("x ${open}", "") == "7:${open}"
+    // Text after the END line stays outside the span.
+    let end = "${edge}END RSA PRIVATE ${"KEY"}${edge}"
+    assert found("${open}\n${end}\nthanks, bye", "") == "7:${open}\n${end}"
+    // A public block is not a secret.
+    assert found("${edge}BEGIN PUBLIC KEY${edge}\nMIIB", "") == ""
+}
+
+test "sorted and not overlapping" {
+    let key = "sk-${"Q".repeat(20)}"
+    assert found("${key} a@b.es ${key}", "") == "7:${key}|1:a@b.es|7:${key}"
+    assert found("${key}@b.es", "") == "1:${key}@b.es"
+}
+
+test "email local characters" {
+    // Every character RFC 5322 allows in a local part stays with the address.
+    assert found("john&jane@x.com", "") == "1:john&jane@x.com"
+    assert found("a=b@x.com or {x}@x.com", "") == "1:a=b@x.com|1:{x}@x.com"
+    assert found("a!#$$%&'*+-/=?^_`{|}~z@x.com", "") == "1:a!#$$%&'*+-/=?^_`{|}~z@x.com"
+    // Wrappers around an address are not part of it.
+    assert found("`a@b.es` *c@d.pl* **e@f.es** {g@h.es}", "") == "1:a@b.es|1:c@d.pl|1:e@f.es|1:g@h.es"
+    assert found("'a@b.es' \"c@d.pl\"", "") == "1:a@b.es|1:c@d.pl"
+    assert found("to='a@b.es' k=`c@d.pl` j={e@f.es}", "") == "1:a@b.es|1:c@d.pl|1:e@f.es"
+    assert found("{{x}@x.com} 'o'brien@x.com'", "") == "1:{x}@x.com|1:o'brien@x.com"
+}
+
+test "keys after an escape" {
+    let key = "sk-${"Q".repeat(20)}"
+    for before in [r#"\n"#, r#"\r"#, r#"\t"#, "%3D", "%0a"] {
+        assert found("x${before}${key}", "") == "7:${key}"
+    }
+    // Other letters and an incomplete sequence still glue the key to a word.
+    let other = r#"\q"#
+    assert found("x${other}${key}", "") == ""
+    assert found("x%3${key}", "") == ""
+    assert found("an${key}", "") == ""
+}
+
+test "marks and wide letters" {
+    // NFD text: e followed by U+0301, and letters from the U+1E00 block.
+    assert found("jose\u{301}.z\u{307}ak@x.com", "") == "1:jose\u{301}.z\u{307}ak@x.com"
+    assert found("Nguyễn@x.com", "") == "1:Nguyễn@x.com"
+    assert found("ễsk-${"Q".repeat(20)}", "") == ""
+}
+
+test "domain forms" {
+    assert found("a@example.xn--p1ai.", "") == "1:a@example.xn--p1ai"
+    assert found("a@my_host.example.com", "") == "1:a@my_host.example.com"
+    assert found("__a@b.es__", "") == "1:__a@b.es"
+}
+
+@timeout(ms: 20000)
+test "a long run of braces is scanned once" {
+    // The largest text the page accepts must not stall on leading wrappers.
+    let braces = "{".repeat(1048576)
+    assert found("${braces}x@b.es", "") == "1:x@b.es"
+}
+
+test "more key prefixes" {
+    let q = "Q".repeat(20)
+    let (a, b) = ("gh", "AS")
+    for key in [
+        "${a}s_${q}", "${a}u_${q}", "${a}r_${q}", "${b}IA${q}", "rk_${"test"}_${q}", "wh${"sec"}_${q}+/=", "AI${"za"}${q}",
+        "gl${"pat"}-${q}", "np${"m"}_${q}", "S${"G"}.${q}.${q}", "h${"f"}_${q}", "xa${"pp"}-1-${q}", "xo${"xe"}-${q}",
+        "https://hooks.${"slack"}.com/services/T000/B000/${q}", "ey${"J"}${q}.ey${"J"}${q}.${q}_-", "ey${"J"}a.ey${"J"}b.",
+    ] {
+        assert found("(${key}) ok", "") == "7:${key}"
+    }
+    assert found("ASIA-PACIFIC-REGIONAL-OFFICE, SG.Singapore, ey${"J"}${q}.${q}", "") == ""
+}
+
+test "encoded at and plus signs" {
+    for at in ["%40", r#"\u0040"#] {
+        assert found("q: jan${at}firma.pl, x", "") == "1:jan${at}firma.pl"
+    }
+    for plus in ["%2B", "%2b", r#"\u002B"#, r#"\u002b"#] {
+        assert found("tel=${plus}34600123456&x", "") == "4:${plus}34600123456"
+    }
+}
+
+test "escapes end a token" {
+    let key = "sk-${"Q".repeat(20)}"
+    for before in [r#"\u0026"#, "%253D"] {
+        assert found("x${before}${key}", "") == "7:${key}"
+        assert found("x${before}600 123 456", "") == "4:600 123 456"
+    }
+}
+
+test "encoded signs inside an address" {
+    for address in ["user%40corp@gateway.example.com", "john.smith%40x@example.org", r#"a\u0040b@c.com"#] {
+        assert found("to: ${address}, ok", "") == "1:${address}"
+    }
+}
+
+test "a private key glued to a prefixed key" {
+    let edge = "-".repeat(5)
+    let label = "RSA PRIVATE ${"KEY"}"
+    let pem = "${edge}BEGIN ${label}${edge}\nMIIB\n${edge}END ${label}${edge}"
+    let head = "wh${"sec"}_abcdefghijklmnop"
+    assert found("${head}${pem} ok", "") == "7:${head}${pem}"
+}

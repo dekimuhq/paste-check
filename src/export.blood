@@ -1,0 +1,21 @@
+namespace paste_check
+
+// The one export of the WebAssembly module. `text` and `words` are UTF-8. Each
+// span is written to `out` as `start, end, kind`, and the number of spans is
+// returned. 0xFFFFFFFF means that nothing can be trusted: the input is not UTF-8
+// or `out` is too small. After a trap, the caller must drop the instance.
+@export("find")
+pub fn find(text: [u8], words: [u8], mut out: [u32]) -> u32 {
+    let failed: u32 = 4294967295
+    let read = try { std.text.from_utf8_slice(text)? } catch { std.Malformed {} => return failed }
+    let listed = try { std.text.from_utf8_slice(words)? } catch { std.Malformed {} => return failed }
+    let spans = detect(read, listed)
+    if spans.len() > out.len() / 3 { return failed }
+    for k in 0..spans.len() {
+        let span = spans[k]
+        out[3 * k] = span.start.to_u32()
+        out[3 * k + 1] = span.end.to_u32()
+        out[3 * k + 2] = span.kind
+    }
+    spans.len().to_u32()
+}
