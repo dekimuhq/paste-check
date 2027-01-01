@@ -1,0 +1,255 @@
+namespace paste_check
+
+// Byte offsets into the text, end exclusive.
+// kind: 1 EMAIL, 2 IBAN, 3 CARD, 4 PHONE, 5 VAT, 6 ID, 7 KEY, 8 WORD
+@derive(Copy)
+pub struct Span { start: u64, end: u64, kind: u32 }
+
+// Spans come back sorted and not overlapping. `words` is not read yet.
+pub fn detect(text: str, words: str) -> Vec<Span> {
+    let out = Vec.new<Span>()
+    email_spans(text, mut out)
+    key_spans(text, mut out)
+    join_overlaps(mut out)
+}
+
+// Where two spans overlap, the result covers both, so no half is left readable.
+fn join_overlaps(mut spans: Vec<Span>) -> Vec<Span> {
+    spans.sort_by { (a: Span, b: Span) -> Ordering =>
+        if a.start == b.start { b.end.cmp(a.end) } else { a.start.cmp(b.start) }
+    }
+    let out = Vec.new<Span>()
+    for span in spans {
+        let n = out.len()
+        if n > 0 && span.start < out[n - 1].end {
+            out[n - 1].end = std.num.max(out[n - 1].end, span.end)
+        } else {
+            out.push(span)
+        }
+    }
+    out
+}
+
+fn is_ascii_letter(c: u8) -> bool { (c >= 65 && c <= 90) || (c >= 97 && c <= 122) }
+
+fn is_digit(c: u8) -> bool { c >= 48 && c <= 57 }
+
+// Latin (with Polish and Spanish marks), Greek and Cyrillic letters outside ASCII
+// take two bytes in UTF-8. Quotes and dashes such as „ » — are not among them.
+fn is_wide_letter(lead: u8, next: u8) -> bool {
+    if next < 128 || next > 191 { return false }
+    // 0xC3 0x97 is × and 0xC3 0xB7 is ÷.
+    if lead == 195 { return next != 151 && next != 183 }
+    (lead >= 196 && lead <= 201) || (lead >= 206 && lead <= 211)
+}
+
+// Bytes taken by the letter or digit that ends just before `i`; 0 if there is none.
+fn word_char_before(text: str, i: u64) -> u64 {
+    if i == 0 { return 0 }
+    let c = text.byte(i - 1)
+    if is_ascii_letter(c) || is_digit(c) { return 1 }
+    if i >= 2 && is_wide_letter(text.byte(i - 2), c) { return 2 }
+    0
+}
+
+// Bytes taken by the letter or digit that starts at `i`; 0 if there is none.
+fn word_char_at(text: str, i: u64) -> u64 {
+    if i >= text.len() { return 0 }
+    let c = text.byte(i)
+    if is_ascii_letter(c) || is_digit(c) { return 1 }
+    if i + 1 < text.len() && is_wide_letter(c, text.byte(i + 1)) { return 2 }
+    0
+}
+
+fn email_spans(text: str, mut out: Vec<Span>) {
+    for at in 0..text.len() {
+        if text.byte(at) != '@' { continue }
+        let start = local_start(text, at)
+        let end = domain_end(text, at + 1)
+        if start < at && end > at + 1 {
+            out.push(Span { start, end, kind: 1 })
+        }
+    }
+}
+
+fn local_start(text: str, at: u64) -> u64 {
+    let i = at
+    while i > 0 {
+        let width = word_char_before(text, i)
+        if width > 0 {
+            i = i - width
+        } else if is_local_mark(text.byte(i - 1)) {
+            i = i - 1
+        } else {
+            break
+        }
+    }
+    // A leading quote or full stop belongs to the sentence.
+    while i < at && (text.byte(i) == '.' || text.byte(i) == '\'') { i = i + 1 }
+    i
+}
+
+fn is_local_mark(c: u8) -> bool {
+    c == '.' || c == '_' || c == '%' || c == '+'
+        || c == '-' || c == '\''
+}
+
+// End of the longest domain starting at `from` that has a dot and a last label of
+// two or more letters; `from` itself if there is none.
+fn domain_end(text: str, from: u64) -> u64 {
+    if word_char_at(text, from) == 0 { return from }
+    let i = from
+    let label = from       // start of the current label
+    let letters: u64 = 0   // letters in the current label
+    let other = false      // the current label has a digit or a hyphen
+    let dots: u64 = 0
+    let best = from
+    while i < text.len() {
+        let c = text.byte(i)
+        let width = word_char_at(text, i)
+        if width > 0 {
+            if is_digit(c) { other = true } else { letters = letters + 1 }
+            i = i + width
+        } else if c == '-' {
+            other = true
+            i = i + 1
+        } else if c == '.' && i > label {
+            i = i + 1
+            label = i
+            letters = 0
+            other = false
+            dots = dots + 1
+        } else {
+            break
+        }
+        if dots > 0 && letters >= 2 && !other { best = i }
+    }
+    best
+}
+
+fn has_at(text: str, i: u64, part: str) -> bool {
+    if part.len() > text.len() - i { return false }
+    for k in 0..part.len() {
+        if text.byte(i + k) != part.byte(k) { return false }
+    }
+    true
+}
+
+fn key_spans(text: str, mut out: Vec<Span>) {
+    let i: u64 = 0
+    while i < text.len() {
+        let end = std.num.max(token_key_end(text, i), pem_end(text, i))
+        if end > i {
+            out.push(Span { start: i, end, kind: 7 })
+            i = end
+        } else {
+            i = i + 1
+        }
+    }
+}
+
+// End of a prefixed key starting at `i`, or `i` if there is none. The prefix must
+// start a token and be followed by 16 or more token characters.
+fn token_key_end(text: str, i: u64) -> u64 {
+    if word_char_before(text, i) > 0 { return i }
+    let prefixes = [
+        "sk_live_", "sk_test_", "rk_live_", "sk-", "ghp_", "gho_", "github_pat_",
+        "AKIA", "xoxb-", "xoxp-",
+    ]
+    for prefix in prefixes {
+        if has_at(text, i, prefix) {
+            let from = i + prefix.len()
+            let end = from
+            while end < text.len() && is_token_char(text.byte(end)) { end = end + 1 }
+            if end - from >= 16 { return end }
+        }
+    }
+    i
+}
+
+fn is_token_char(c: u8) -> bool {
+    is_ascii_letter(c) || is_digit(c) || c == '_' || c == '-'
+}
+
+// End of a private key block starting at `i`, or `i` if there is none. A block with
+// no END line runs to the end of the text.
+fn pem_end(text: str, i: u64) -> u64 {
+    let begin = "-----BEGIN "
+    if !has_at(text, i, begin) { return i }
+    let from = i + begin.len()
+    let dashes = "-----"
+    let to = from
+    // The label is short and stays on its line.
+    while to < text.len() && to - from < 64 && text.byte(to) != '\n' && !has_at(text, to, dashes) {
+        to = to + 1
+    }
+    if !has_at(text, to, dashes) { return i }
+    let label = text[from..to].clone()
+    if !label.contains("PRIVATE ${"KEY"}") { return i }
+    let last = "-----END ${label}-----"
+    try { text.find_from(last, to)? + last.len() } catch { NotFound => text.len() }
+}
+
+fn found(text: str, words: str) -> str {
+    let out: str = ""
+    for span in detect(text, words) {
+        if !out.is_empty() { out.push("|") }
+        let value = text[span.start..span.end].clone()
+        out.push("${span.kind}:${value}")
+    }
+    out
+}
+
+test "email" {
+    assert found("żółć <a@b.es>, ok.", "") == "1:a@b.es"
+    assert found("write to jan.kowalski+x@firma.com.pl.", "") == "1:jan.kowalski+x@firma.com.pl"
+    assert found("price 3@ and a@b", "") == ""
+}
+
+test "email edges" {
+    // A Polish or Spanish letter belongs to the address: no half is left unmasked.
+    assert found("józef.żak@łódź.pl", "") == "1:józef.żak@łódź.pl"
+    assert found("„a@b.es” «c@d.pl»", "") == "1:a@b.es|1:c@d.pl"
+    assert found("'a@b.es'", "") == "1:a@b.es"
+    assert found("a@b.es.2", "") == "1:a@b.es"
+    assert found("npm i pkg@1.2.3", "") == ""
+}
+
+test "keys" {
+    // Assemble every sample at run time, so no secret-shaped literal is ever committed.
+    let body = "abcdefghij".repeat(4)
+    let (gh_head, aws_head) = ("gh", "AK")
+    let gh = "${gh_head}p_${body}"
+    assert found("k=${gh}", "") == "7:${gh}"
+    let aws = "${aws_head}IA${"Q".repeat(16)}"
+    assert found(aws, "") == "7:${aws}"
+    let edge = "-".repeat(5)
+    let label = "PRIVATE ${"KEY"}"
+    let pem = "${edge}BEGIN ${label}${edge}\nMIIB\n${edge}END ${label}${edge}"
+    assert found(pem, "") == "7:${pem}"
+    assert found("the sk- prefix and AKIA alone", "") == ""
+}
+
+test "key edges" {
+    let body = "abcdefghij".repeat(4)
+    // A prefix must start a token.
+    assert found("task-abcdefghijklmnopqrstu", "") == ""
+    assert found("żsk-${body}", "") == ""
+    for prefix in ["sk_live_", "sk_test_", "rk_live_", "sk-", "ghp_", "gho_", "github_pat_", "AKIA", "xoxb-", "xoxp-"] {
+        let key = "${prefix}${"Q".repeat(16)}"
+        assert found("(${key}).", "") == "7:${key}"
+        assert found("${prefix}${"Q".repeat(15)}", "") == ""
+    }
+    // A block with no END line runs to the end of the text.
+    let edge = "-".repeat(5)
+    let open = "${edge}BEGIN RSA PRIVATE ${"KEY"}${edge}\nMIIB\nzażółć"
+    assert found("x ${open}", "") == "7:${open}"
+    // A public block is not a secret.
+    assert found("${edge}BEGIN PUBLIC KEY${edge}\nMIIB", "") == ""
+}
+
+test "sorted and not overlapping" {
+    let key = "sk-${"Q".repeat(20)}"
+    assert found("${key} a@b.es ${key}", "") == "7:${key}|1:a@b.es|7:${key}"
+    assert found("${key}@b.es", "") == "1:${key}@b.es"
+}
