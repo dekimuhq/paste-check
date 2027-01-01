@@ -5,14 +5,21 @@ namespace paste_check
 @derive(Copy)
 pub struct Span { start: u64, end: u64, kind: u32 }
 
-// Spans come back sorted and not overlapping. `words` has one word per line.
+// Spans are byte offsets into `text`, sorted and not overlapping. `words` has one
+// word per line. The detectors read a normalized copy of the text.
 pub fn detect(text: str, words: str) -> Vec<Span> {
+    let copy = normalize(text)
     let out = Vec.new<Span>()
-    email_spans(text, mut out)
-    key_spans(text, mut out)
-    checked_spans(text, mut out)
-    phone_spans(text, mut out)
-    word_spans(text, words, mut out)
+    email_spans(copy.text, mut out)
+    key_spans(copy.text, mut out)
+    checked_spans(copy.text, mut out)
+    phone_spans(copy.text, mut out)
+    word_spans(copy.text, words, mut out)
+    split_number_spans(copy, mut out)
+    for k in 0..out.len() {
+        let span = out[k]
+        out[k] = Span { start: copy.starts[span.start], end: copy.ends[span.end - 1], kind: span.kind }
+    }
     resolve(mut out)
     out
 }

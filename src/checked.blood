@@ -32,21 +32,11 @@ fn byte_or_zero(text: str, i: u64) -> u8 {
     if i < text.len() { text.byte(i) } else { 0 }
 }
 
-// Bytes taken by one separator at `i`: a space or a hyphen, including the
-// non-breaking and thin forms that come with text copied from PDFs and pages.
+// Bytes taken by one separator at `i`: a space or a hyphen. Their other forms are
+// gone from the normalized copy.
 fn separator(text: str, i: u64) -> u64 {
     let c = byte_or_zero(text, i)
-    if c == ' ' || c == '-' { return 1 }
-    // U+00A0
-    if c == 194 && byte_or_zero(text, i + 1) == 160 { return 2 }
-    // U+3000
-    if c == 227 && byte_or_zero(text, i + 1) == 128 && byte_or_zero(text, i + 2) == 128 { return 3 }
-    // U+2002, U+2003, U+2007, U+2009, U+2011, U+2012, U+2013, U+202F
-    if c == 226 && byte_or_zero(text, i + 1) == 128 {
-        let last = byte_or_zero(text, i + 2)
-        if last == 130 || last == 131 || last == 135 || last == 137 || (last >= 145 && last <= 147) || last == 175 { return 3 }
-    }
-    0
+    if c == ' ' || c == '-' { 1 } else { 0 }
 }
 
 // Where the text goes on after up to three separators at `i`; `i` if there are none.
@@ -60,14 +50,12 @@ fn after_gap(text: str, i: u64) -> u64 {
     end
 }
 
-// A space, a tab, a vertical tab, a form feed or a hyphen, up to three in a row.
+// Spaces, tabs and hyphens, up to eight in a row, as between aligned columns.
 fn after_blank(text: str, i: u64) -> u64 {
     let end = i
-    for _ in 0..3 {
-        let c = byte_or_zero(text, end)
-        let width = if c == 9 || c == 11 || c == 12 { 1 } else { separator(text, end) }
-        if width == 0 { break }
-        end = end + width
+    for _ in 0..8 {
+        if byte_or_zero(text, end) != '\t' && separator(text, end) == 0 { break }
+        end = end + 1
     }
     end
 }
@@ -82,15 +70,7 @@ fn wrap_gap(text: str, i: u64) -> u64 {
     if stop > end { after_blank(text, stop) } else { end }
 }
 
-// Bytes taken by a mark between the parts of a date.
-fn date_mark(text: str, i: u64) -> u64 {
-    let c = byte_or_zero(text, i)
-    if c == '-' || c == '/' || c == '.' { return 1 }
-    let width = separator(text, i)
-    // U+2011 to U+2013; spaces are left out, as phone groups would look like dates.
-    let last = byte_or_zero(text, i + 2)
-    if width == 3 && last >= 145 && last <= 147 { 3 } else { 0 }
-}
+fn is_date_mark(c: u8) -> bool { c == '-' || c == '/' || c == '.' }
 
 // The number at `i` and where it ends; five digits are enough to rule a date out.
 fn date_part(text: str, i: u64) -> (u64, u64) {
@@ -104,23 +84,21 @@ fn date_part(text: str, i: u64) -> (u64, u64) {
 }
 
 // End of a date starting at `i`, as 2027-01-31, 31-01-2027 or 31/01/27; `i` if none.
+// Groups that go on with the same mark, as 06.12.11.10.09, are not a date.
 fn date_end(text: str, i: u64) -> u64 {
     let (a, first) = date_part(text, i)
-    let width = date_mark(text, first)
-    if first == i || width == 0 { return i }
-    let (b, second) = date_part(text, first + width)
-    let again = date_mark(text, second)
-    if again != width || byte_or_zero(text, second + width - 1) != byte_or_zero(text, first + width - 1) {
-        return i
-    }
-    let (c, end) = date_part(text, second + width)
-    let (n1, n2, n3) = (first - i, second - first - width, end - second - width)
+    let mark = byte_or_zero(text, first)
+    if first == i || !is_date_mark(mark) { return i }
+    let (b, second) = date_part(text, first + 1)
+    if byte_or_zero(text, second) != mark { return i }
+    let (c, end) = date_part(text, second + 1)
+    if byte_or_zero(text, end) == mark && is_digit(byte_or_zero(text, end + 1)) { return i }
+    let (n1, n2, n3) = (first - i, second - first - 1, end - second - 1)
     if n2 < 1 || n2 > 2 { return i }
     let valid = if n1 == 4 {
         is_year(a) && b >= 1 && b <= 12 && (n3 == 1 || n3 == 2) && c >= 1 && c <= 31
     } else {
         // A two-digit year is taken only with a slash or a full stop.
-        let mark = byte_or_zero(text, first)
         let year = (n3 == 4 && is_year(c)) || (n3 == 2 && (mark == '/' || mark == '.'))
         n1 <= 2 && year && a >= 1 && b >= 1 && a <= 31 && b <= 31 && (a <= 12 || b <= 12)
     }
@@ -425,7 +403,7 @@ test "card forms" {
     // A code or a date after the number, or a number before it, does not hide it.
     let card = "4111 1111 1111 1111"
     assert found("${card} 123", "") == "3:${card} 123"
-    assert found("${card} 12/27", "") == "3:${card} 12"
+    assert found("${card} 12/27", "") == "3:${card} 12/27"
     assert found("no 7, ${card}", "") == "3:${card}"
     assert found("x%3D${card}", "") == "3:${card}"
     // Too short and too long.
@@ -465,7 +443,7 @@ test "vat as written" {
 
 @timeout(ms: 60000)
 test "the largest text is scanned once" {
-    for part in ["1", "1 ", "1-", "1.", "a", "AB12 ", "DE ", "DE1 ", " ", "x1 ", "1111.", "1\n", "1\t", "AB12.", "1.1.2027 "] {
+    for part in ["1", "1 ", "1-", "1.", "a", "AB12 ", "DE ", "DE1 ", " ", "x1 ", "1111.", "1\n", "1\t", "AB12.", "1.1.2027 ", "1        ", "1\u{200B}"] {
         let text = part.repeat(1048576 / part.len())
         assert detect(text, "").len() <= text.len()
     }

@@ -1,0 +1,65 @@
+namespace paste_check
+
+// A rewritten copy of a text. For each byte of it, `starts` and `ends` give the
+// bytes of the original it came from.
+struct Folded { text: str, starts: Vec<u64>, ends: Vec<u64> }
+
+// The one copy that every detector reads: all spaces, dashes and apostrophes in
+// their keyboard forms and no invisible characters. Tabs and line breaks stay. A
+// span found in the copy goes around the invisible characters inside the value.
+fn normalize(text: str) -> Folded {
+    let out: str = ""
+    let starts = Vec.new<u64>()
+    let ends = Vec.new<u64>()
+    let i: u64 = 0
+    while i < text.len() {
+        let next = std.text.decode_char(text, i)
+        let c: u32 = next.c
+        let after = i + next.len
+        if !is_hidden(c) {
+            let before = out.len()
+            out.push_scalar(keyboard_form(c))
+            for _ in before..out.len() {
+                starts.push(i)
+                ends.push(after)
+            }
+        }
+        i = after
+    }
+    Folded { text: out, starts, ends }
+}
+
+// Nine to fifteen digits that only invisible characters split, as 600<U+200B>123456.
+// In the copy they are one group, which alone would not read as a phone number.
+fn split_number_spans(copy: Folded, mut out: Vec<Span>) {
+    let i: u64 = 0
+    while i < copy.text.len() {
+        let end = i
+        while end < copy.text.len() && is_digit(copy.text.byte(end)) { end = end + 1 }
+        let size = end - i
+        if size >= 9 && size <= 15 && copy.ends[end - 1] - copy.starts[i] > size {
+            out.push(Span { start: i, end, kind: 4 })
+        }
+        i = std.num.max(end, i + 1)
+    }
+}
+
+// Soft hyphen, grapheme joiner, zero-width characters, direction marks and
+// controls, word joiner, invisible operators and byte order mark.
+fn is_hidden(c: u32) -> bool {
+    c == 173 || c == 847 || (c >= 8203 && c <= 8207) || (c >= 8234 && c <= 8238)
+        || (c >= 8288 && c <= 8292) || (c >= 8294 && c <= 8297) || c == 65279
+}
+
+fn keyboard_form(c: u32) -> u32 {
+    // Vertical tab, form feed and every Unicode space.
+    if c == 11 || c == 12 || c == 160 || c == 5760 || (c >= 8192 && c <= 8202) || c == 8239
+        || c == 8287 || c == 12288 {
+        return 32
+    }
+    // U+2010 to U+2015 and the minus sign.
+    if (c >= 8208 && c <= 8213) || c == 8722 { return 45 }
+    // Typographic apostrophes, the modifier letter and the acute accent.
+    if c == 8216 || c == 8217 || c == 700 || c == 180 { return 39 }
+    c
+}

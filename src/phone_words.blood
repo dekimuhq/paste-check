@@ -8,15 +8,17 @@ pub fn phone_spans(text: str, mut out: Vec<Span>) {
         let c = text.byte(i)
         let end = i
         if c == '+' {
-            end = phone_end(text, i, phone_gap(text, i + 1, true), true)
+            end = phone_end(text, i, phone_gap(text, i + 1), true)
         } else if is_digit(c) && starts_word(text, i) {
-            let joined = std.num.max(dotted_end(text, i), trunk_end(text, i))
+            let trunk = trunk_end(text, i)
             let date = date_end(text, i)
-            if joined == i && date > i {
+            if trunk == i && date > i {
                 i = date
                 continue
             }
-            end = if date > i { joined } else { std.num.max(joined, phone_end(text, i, i, false)) }
+            end = if date > i || cents_of_a_column(text, i) { trunk } else {
+                std.num.max(trunk, phone_end(text, i, i, false))
+            }
         }
         if end > i { out.push(Span { start: i, end, kind: 4 }) }
         i = i + 1
@@ -31,28 +33,17 @@ fn trunk_end(text: str, i: u64) -> u64 {
         let mark = text.byte(i - 1)
         if (mark == '.' || mark == ',' || mark == ':') && is_digit(text.byte(i - 2)) { return i }
     }
-    let from = phone_gap(text, i + 2, true)
+    let from = phone_gap(text, i + 2)
     if date_end(text, from) > from { return i }
     phone_end(text, i, from, true)
 }
 
-// End of a number of nine or more digits in three or more groups joined by full
-// stops, as 06.12.34.56.78; `i` if there is none. A date alone has eight digits.
-fn dotted_end(text: str, i: u64) -> u64 {
-    let end = i
-    let p = i
-    let digits: u64 = 0
-    let groups: u64 = 0
-    while is_digit(byte_or_zero(text, p)) {
-        let q = digits_end(text, p)
-        if digits + (q - p) > 15 { break }
-        digits = digits + (q - p)
-        groups = groups + 1
-        end = q
-        if byte_or_zero(text, q) != '.' { break }
-        p = q + 1
-    }
-    if digits >= 9 && groups >= 3 { end } else { i }
+// The decimals of an amount that ends a cell or a line, as in 567,89 before a tab.
+fn cents_of_a_column(text: str, i: u64) -> bool {
+    if i < 2 || text.byte(i - 1) != ',' || !is_digit(text.byte(i - 2)) { return false }
+    let end = digits_end(text, i)
+    let after = byte_or_zero(text, end)
+    end - i <= 2 && (after == '\t' || after == '\n' || after == '\r')
 }
 
 // End of the digits at `i`; sixteen are enough to rule a number out.
@@ -70,38 +61,49 @@ fn phone_end(text: str, start: u64, from: u64, plus: bool) -> u64 {
     let end = start
     let digits: u64 = 0
     let groups: u64 = 0
+    let size: u64 = 0    // digits in the group before
+    let marks: u64 = 0   // full stops and slashes passed
     while is_digit(byte_or_zero(text, p)) {
-        // After a prefix, groups such as 12.11.10 are too early to be a date.
-        if groups > 0 && (!plus || digits >= 8) && date_end(text, p) > p { break }
         let q = digits_end(text, p)
-        if digits + (q - p) > 15 { break }
-        digits = digits + (q - p)
+        if groups > 0 {
+            let before = text.byte(p - 1)
+            // A date stands apart; after a prefix, 12 10 2012 is too early to be one.
+            let apart = !is_date_mark(before)
+            if apart && (!plus || digits >= 8) && date_end(text, p) > p { break }
+            if before == '.' {
+                // 4111.11 and a lone .12 at the end are the decimals of an amount.
+                let last = q - p <= 2 && !(byte_or_zero(text, q) == '.' && is_digit(byte_or_zero(text, q + 1)))
+                if !plus && last && (size >= 4 || marks == 0) { break }
+            }
+            if before == '.' || before == '/' { marks = marks + 1 }
+        }
+        size = q - p
+        if digits + size > 15 { break }
+        digits = digits + size
         groups = groups + 1
         end = q
-        p = phone_gap(text, q, plus)
+        p = phone_gap(text, q)
     }
     let enough = if plus { digits >= 8 } else { digits >= 9 && groups >= 2 }
     if enough { end } else { start }
 }
 
-// Where the next group starts: after blanks, hyphens or one line break, which may
-// come with a bracket.
-fn phone_gap(text: str, i: u64, plus: bool) -> u64 {
-    let at = phone_mark(text, i, plus)
+// Where the next group starts: after blanks, hyphens, one line break, a full stop
+// or a slash, which may come with a bracket.
+fn phone_gap(text: str, i: u64) -> u64 {
+    let at = phone_mark(text, i)
     let c = byte_or_zero(text, at)
-    if c == '(' || c == ')' { phone_mark(text, at + 1, plus) } else { at }
+    if c == '(' || c == ')' { phone_mark(text, at + 1) } else { at }
 }
 
-// After a prefix, a full stop or a slash may separate groups too.
-fn phone_mark(text: str, i: u64, plus: bool) -> u64 {
-    let c = byte_or_zero(text, i)
-    if plus && (c == '.' || c == '/') { i + 1 } else { wrap_gap(text, i) }
+// A full stop stands alone; a slash may have blanks around it.
+fn phone_mark(text: str, i: u64) -> u64 {
+    if byte_or_zero(text, i) == '.' { return i + 1 }
+    let at = wrap_gap(text, i)
+    if byte_or_zero(text, at) == '/' { wrap_gap(text, at + 1) } else { at }
 }
 
-// A text in lower case with every run of blanks as one space. For each byte of
-// it, `starts` and `ends` give the bytes of the original it came from.
-struct Folded { text: str, starts: Vec<u64>, ends: Vec<u64> }
-
+// `text` in lower case with every run of blanks as one space.
 fn fold(text: str) -> Folded {
     let out: str = ""
     let starts = Vec.new<u64>()
@@ -112,14 +114,8 @@ fn fold(text: str) -> Folded {
         let next = std.text.decode_char(text, i)
         let c: u32 = next.c
         let after = i + next.len
-        // A hidden character is left out; it stays inside a span that goes around it.
-        if is_hidden(c) {
-            i = after
-            continue
-        }
-        // Tab, line breaks and feeds, and the spaces of several widths.
-        let is_blank = (c >= 9 && c <= 13) || c == 32 || c == 160 || c == 8194 || c == 8195
-            || c == 8199 || c == 8201 || c == 8239 || c == 12288
+        // Tab, line breaks and space; `normalize` has turned the others into these.
+        let is_blank = c == 9 || c == 10 || c == 13 || c == 32
         if is_blank && blank {
             ends[ends.len() - 1] = after
         } else {
@@ -127,8 +123,9 @@ fn fold(text: str) -> Folded {
             if is_blank {
                 out.push_byte(32)
             } else {
+                // Both forms of the Greek sigma match each other.
                 let lowered: u32 = std.text.lower_char(next.c)
-                out.push_scalar(plain(lowered))
+                out.push_scalar(if lowered == 962 { 963 } else { lowered })
             }
             for _ in before..out.len() {
                 starts.push(i)
@@ -139,44 +136,6 @@ fn fold(text: str) -> Folded {
         i = after
     }
     Folded { text: out, starts, ends }
-}
-
-// Both forms of the Greek sigma match each other, and so do the typographic
-// apostrophes and hyphens and the ones on a keyboard.
-fn plain(c: u32) -> u32 {
-    if c == 962 { return 963 }
-    if c == 8216 || c == 8217 { return 39 }
-    if c == 8208 || c == 8209 { return 45 }
-    c
-}
-
-// Soft hyphen, zero-width characters, word joiner and byte order mark.
-fn is_hidden(c: u32) -> bool {
-    c == 173 || (c >= 8203 && c <= 8205) || c == 8288 || c == 65279
-}
-
-// Where the hidden characters that start at `i` end.
-fn after_hidden(text: str, i: u64) -> u64 {
-    let end = i
-    while end < text.len() {
-        let next = std.text.decode_char(text, end)
-        if !is_hidden(next.c) { break }
-        end = end + next.len
-    }
-    end
-}
-
-// Where the hidden characters that end at `i` start.
-fn before_hidden(text: str, i: u64) -> u64 {
-    let start = i
-    while start > 0 {
-        let lead = start - 1
-        while is_continuation(text.byte(lead)) { lead = lead - 1 }
-        let c: u32 = std.text.decode_char(text, lead).c
-        if !is_hidden(c) { break }
-        start = lead
-    }
-    start
 }
 
 // The listed words as one automaton (Aho-Corasick), so that the text is read
@@ -194,11 +153,12 @@ fn build(words: str) -> Words {
     let from: Vec<u64> = Vec.filled(1, 0)   // parent of each node
     let via: Vec<u64> = Vec.filled(1, 0)    // byte leading to each node
     let levels = Vec.new<Vec<u64>>()        // nodes by depth
+    let listed = normalize(words).text
     let at: u64 = 0
-    while at < words.len() {
+    while at < listed.len() {
         let stop = at
-        while stop < words.len() && words.byte(stop) != '\n' { stop = stop + 1 }
-        let word = fold(words[at..stop]).text
+        while stop < listed.len() && listed.byte(stop) != '\n' { stop = stop + 1 }
+        let word = fold(listed[at..stop]).text
         at = stop + 1
         // Folding leaves at most one blank at each end.
         let first: u64 = if word.len() > 0 && word.byte(0) == ' ' { 1 } else { 0 }
@@ -248,6 +208,7 @@ fn step(next: Map<u64, u64>, back: Vec<u64>, node: u64, byte: u64) -> u64 {
 }
 
 // Listed words (one per line) that stand as whole words, in any letter case.
+// `text` is a normalized copy.
 pub fn word_spans(text: str, words: str, mut out: Vec<Span>) {
     let list = build(words)
     if list.entry.len() == 1 { return }
@@ -258,11 +219,11 @@ pub fn word_spans(text: str, words: str, mut out: Vec<Span>) {
         let found = if list.entry[node] > 0 { node } else { list.shorter[node] }
         if found == 0 { continue }
         let end = folded.ends[i]
-        if word_char_before(text, end) > 0 && word_char_at(text, after_hidden(text, end)) > 0 { continue }
+        if word_char_before(text, end) > 0 && word_char_at(text, end) > 0 { continue }
         // The longest word with a free start covers the shorter ones.
         while found > 0 {
             let start = folded.starts[i + 1 - list.entry[found]]
-            if word_char_at(text, start) == 0 || starts_word(text, before_hidden(text, start)) {
+            if word_char_at(text, start) == 0 || starts_word(text, start) {
                 out.push(Span { start, end, kind: 8 })
                 break
             }
@@ -442,7 +403,7 @@ test "dotted phones" {
     for phone in ["06.12.34.56.78", "600.123.456", "06.12.11.10.09", "91.123.45.67"] {
         assert found("tel ${phone}.", "") == "4:${phone}"
     }
-    assert found("1.234.567,89 01.01.2027 31.12.2027 12.345.678 1234.5678.9", "") == "4:1234.5678.9"
+    assert found("1.234.567,89, 1234.5678.90.12", "") == "4:1234.5678.90.12"
     assert found("1.234.567,89 01.01.2027 31.12.2027 12.345.678", "") == ""
 }
 
@@ -460,9 +421,51 @@ test "words as written in documents" {
     }
 }
 
+// `found` slices the original text, so these also check the offsets.
+fn leaks(value: str, words: str, kind: u32) {
+    assert found("ąę\u{200B} (${value}) \u{2003}ż", words) == "${kind}:${value}"
+}
+
+test "values written with other spaces, dashes and hidden characters" {
+    for phone in [
+        "600\u{2010}123\u{2010}456", "600\u{2015}123\u{2212}456", "600\u{200B}123\u{200B}456",
+        "+34\u{200E} 600 123 456", "600\u{2005}123\u{205F}456", "600\u{1680}123\u{202F}456",
+        "6\u{AD}00 12\u{34F}3 45\u{2064}6", "600\u{202A}123\u{2069}456",
+    ] {
+        leaks(phone, "", 4)
+    }
+    leaks("ES91\u{2005}2100\u{200F}0418\u{2014}4502\u{200A}0005 1332", "", 2)
+    leaks("4111\u{2000}1111\u{200C}1111\u{2013}1111", "", 3)
+    leaks("jane\u{200B}@exa\u{AD}mple.com", "", 1)
+    leaks("sk\u{2011}${"Q".repeat(10)}\u{200D}${"Q".repeat(10)}", "", 7)
+    leaks("12\u{2060}345678\u{2012}Z", "", 6)
+    leaks("DE\u{2004}123\u{FEFF}456789", "", 5)
+    leaks("Jan\u{2005}Kowalski", "Jan Kowalski", 8)
+    leaks("Kow\u{200E}alski", "Kowalski", 8)
+    leaks("Kowalski", "Kow\u{200E}alski", 8)
+    leaks("O\u{2BC}Brien", "o'brien", 8)
+    leaks("O\u{B4}Brien", "o\u{2019}brien", 8)
+}
+
+test "column-aligned values" {
+    let pad = " ".repeat(8)
+    leaks("600${pad}123${pad}456", "", 4)
+    leaks("ES91${pad}2100${pad}0418${pad}4502${pad}0005${pad}1332", "", 2)
+    leaks("4111${pad}1111${pad}1111${pad}1111", "", 3)
+    assert found("600${pad} 123${pad} 456", "") == ""
+}
+
+test "mixed separators" {
+    for phone in ["06.12.34.56 78", "600 123.456", "91 123.45.67", "0171/1234567", "06 12.11.10.09", "030 / 1234567"] {
+        leaks(phone, "", 4)
+    }
+    assert found("1.234.567,89; 12.345,60; 1234567.89; 123456.7; 4111.11\n1111.11", "") == ""
+    assert found("01/01/2027\u{2013}31/01/2027, 01.01.2027-31.01.2027", "") == ""
+}
+
 @timeout(ms: 60000)
 test "large texts and long word lists are scanned once" {
-    for part in ["+", "+1 ", "1(", "1) ", "1-1-", "+1/", "12 12 ", "00", "00 ", "1\n", "1  ", "+1.", "11.11.11.", "1.1."] {
+    for part in ["+", "+1 ", "1(", "1) ", "1-1-", "+1/", "12 12 ", "00", "00 ", "1\n", "1  ", "+1.", "11.11.11.", "1.1.", "1\u{200B}", "\u{200B}", "1\u{2003}", "1        ", "1/"] {
         let text = part.repeat(1048576 / part.len())
         assert detect(text, "").len() <= text.len()
     }
