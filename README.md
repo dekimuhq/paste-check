@@ -8,19 +8,26 @@ by itself make anything compliant with data protection law.
 
 ## What it looks for
 
-- Email addresses
-- IBANs and payment card numbers (check digits verified)
-- Phone numbers
-- EU VAT numbers (format only)
-- Spanish DNI/NIE and Polish PESEL (check digits verified)
-- API keys with well-known prefixes, and private key blocks
+- Email addresses, also with the `@` written as `%40` or `\u0040`
+- IBANs and payment card numbers, Polish account numbers without `PL` and Spanish 20-digit
+  account numbers (check digits verified)
+- Phone numbers, including 9 to 15 digits in one piece after a label such as `tel`, `phone`,
+  `móvil` or `kom.`
+- EU VAT numbers with the country prefix (format only)
+- Spanish DNI/NIE and CIF, Polish PESEL and NIP (check digits verified; right after `CIF` or
+  `NIF` the shape of a CIF is enough)
+- API keys, tokens and webhook addresses with well-known prefixes, JSON web tokens and
+  private key blocks
 - The words you list yourself
 
 ## What it misses
 
 - Names and street addresses, unless you list them
 - Other forms of a listed word, such as a Polish case ending or a nickname
-- Phone numbers written without spaces, dots or a `+` or `00` prefix
+- A listed word typed without its accents, or hyphenated across two lines
+- Numbers in one piece with no label, such as a phone number without spaces, dots, `+` or `00`
+- Values whose spaces are written as `&nbsp;` or `%20` in source text
+- VAT numbers without the country prefix, except Spanish CIF and Polish NIP
 - Values glued to letters, such as `1332EUR`
 - National ID numbers of other countries
 - Keys without a known prefix, and passwords

@@ -9,7 +9,13 @@ pub fn phone_spans(text: str, gaps: Vec<bool>, mut out: Vec<Span>) {
         let end = i
         if c == '+' {
             end = phone_end(text, gaps, i, phone_gap(text, i + 1), true)
-        } else if is_digit(c) && starts_word(text, gaps, i) {
+        } else if is_digit(c) {
+            let own = labelled_end(text, gaps, i)
+            if own > i { out.push(Span { start: i, end: own, kind: 4 }) }
+            if !starts_word(text, gaps, i) {
+                i = i + 1
+                continue
+            }
             let trunk = trunk_end(text, gaps, i)
             let date = date_end(text, i)
             if trunk == i && date > i {
@@ -23,6 +29,19 @@ pub fn phone_spans(text: str, gaps: Vec<bool>, mut out: Vec<Span>) {
         if end > i { out.push(Span { start: i, end, kind: 4 }) }
         i = i + 1
     }
+}
+
+// End of nine to fifteen digits in one piece right after a word for a phone; `i`
+// if there are none.
+fn labelled_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
+    if i > 0 && is_digit(text.byte(i - 1)) { return i }
+    let end = digits_end(text, gaps, i)
+    if end - i < 9 || end - i > 15 { return i }
+    let labels = ["tel", "phone", "telephone", "mobile", "móvil", "movil", "teléfono", "telefono", "kom", "telefon"]
+    for label in labels {
+        if for_label(text, gaps, i, label) { return end }
+    }
+    i
 }
 
 // End of a number written with 00 in place of the plus; `i` if there is none.
@@ -504,6 +523,14 @@ test "full stops and cells" {
 }
 
 @timeout(ms: 60000)
+test "labels, quotes, escapes and key heads are scanned once" {
+    for part in ["tel 600123456 ", "tel:        ", "B1 ", "1\n>", "\n> ", "%40", "a%40", "ey${"J"}-", ".ey${"J"}", "ey${"J"}.", "SG.", "ghs_-", "https://hooks.slack.com/services/"] {
+        let text = part.repeat(1048576 / part.len())
+        assert detect(text, "").len() <= text.len()
+    }
+}
+
+@timeout(ms: 60000)
 test "large texts and long word lists are scanned once" {
     for part in ["+", "+1 ", "1(", "1) ", "1-1-", "+1/", "12 12 ", "00", "00 ", "1\n", "1  ", "+1.", "11.11.11.", "1.1.", "1\u{200B}", "\u{200B}", "1\u{2003}", "1        ", "1/"] {
         let text = part.repeat(1048576 / part.len())
@@ -521,4 +548,28 @@ test "large texts and long word lists are scanned once" {
     assert detect("- ".repeat(524288), list).len() == 0
     assert detect("a".repeat(1048576), list).len() == 0
     assert detect("name7 ".repeat(174762), list).len() == 174762
+}
+
+test "unspaced phone after a label" {
+    for label in ["tel ", "tel.", "Tel: ", "tel", "phone=", "mobile ", "Móvil: ", "MÓVIL ", "movil, ", "Teléfono: ", "telefono ", "kom. ", "Telefon:"] {
+        assert found("${label}600123456.", "") == "4:600123456"
+    }
+    assert found("{\"phone\":\"600123456\"}", "") == "4:600123456"
+    assert found("order 600123456, hotel 600123456, tel 60012345", "") == ""
+}
+
+test "quoted replies and more hidden characters" {
+    for value in ["600 123\n> 456", "600 123\r\n>> 456", "600 123\n>456"] {
+        assert found("(${value}).", "") == "4:${value}"
+    }
+    let iban = "ES91 2100 0418\n> 4502 0005 1332"
+    assert found("(${iban}).", "") == "2:${iban}"
+    assert found("Jan\n> Kowalski", "jan kowalski") == "8:Jan\n> Kowalski"
+    leaks("600\u{61C}123\u{FE0F}456", "", 4)
+    leaks("jane@exa\u{FE00}mple.com", "", 1)
+    for break_ in ["\u{2028}", "\u{2029}"] {
+        leaks("600 123${break_}456", "", 4)
+        leaks("Jan${break_}Kowalski", "jan kowalski", 8)
+        assert found("600 123${break_}${break_}456", "") == ""
+    }
 }

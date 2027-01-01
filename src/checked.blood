@@ -10,6 +10,8 @@ pub fn checked_spans(text: str, gaps: Vec<bool>, mut out: Vec<Span>) {
         add(mut out, i, vat_end(text, gaps, i), 5)
         add(mut out, i, std.num.max(dni_end(text, gaps, i), nie_end(text, gaps, i)), 6)
         add(mut out, i, pesel_end(text, gaps, i), 6)
+        add(mut out, i, account_end(text, gaps, i), 2)
+        add(mut out, i, std.num.max(cif_end(text, gaps, i), nip_end(text, gaps, i)), 6)
     }
 }
 
@@ -286,7 +288,12 @@ fn all_digits(s: str) -> bool {
 
 // A DNI: seven or eight digits, which may carry thousands stops, and the control letter.
 fn dni_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
-    let (number, count, end) = id_digits(text, i)
+    std.num.max(marked_dni_end(text, gaps, i, '.'), marked_dni_end(text, gaps, i, ' '))
+}
+
+// The thousands may be marked with full stops or with spaces.
+fn marked_dni_end(text: str, gaps: Vec<bool>, i: u64, mark: u8) -> u64 {
+    let (number, count, end) = id_digits(text, i, mark)
     if count < 7 { return i }
     control_letter_end(text, gaps, i, end, number)
 }
@@ -296,14 +303,14 @@ fn dni_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
 fn nie_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
     let head = upper(byte_or_zero(text, i))
     if head != 'X' && head != 'Y' && head != 'Z' { return i }
-    let (number, count, end) = id_digits(text, after_gap(text, i + 1))
+    let (number, count, end) = id_digits(text, after_gap(text, i + 1), '.')
     if count < 7 || number >= 10000000 { return i }
     control_letter_end(text, gaps, i, end, (head - 'X').to_u64() * 10000000 + number)
 }
 
 // The number, digit count and end of the digits of an id at `i`. The count is 0
-// if there are more than eight or a full stop does not mark the thousands.
-fn id_digits(text: str, i: u64) -> (u64, u64, u64) {
+// if there are more than eight or `mark` does not stand at the thousands.
+fn id_digits(text: str, i: u64, mark: u8) -> (u64, u64, u64) {
     let end = i
     let number: u64 = 0
     let count: u64 = 0
@@ -316,7 +323,7 @@ fn id_digits(text: str, i: u64) -> (u64, u64, u64) {
             number = number * 10 + (c - '0').to_u64()
             count = count + 1
             end = end + 1
-        } else if c == '.' && count > 0 && seen < 2 && is_digit(byte_or_zero(text, end + 1)) {
+        } else if c == mark && count > 0 && seen < 2 && is_digit(byte_or_zero(text, end + 1)) {
             stops[seen] = count
             seen = seen + 1
             end = end + 1
@@ -355,6 +362,144 @@ fn pesel_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
         }
     }
     if ends_word(text, gaps, i + 11) { i + 11 } else { i }
+}
+
+// A Polish account number without its PL, checked as the IBAN it belongs to, or a
+// Spanish 20-digit account number (CCC), checked with its own two control digits.
+fn account_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
+    if !is_digit(byte_or_zero(text, i)) || date_end(text, i) > i { return i }
+    let bank: [u64; 8] = [4, 8, 5, 10, 9, 7, 3, 6]
+    let account: [u64; 10] = [1, 2, 4, 8, 5, 10, 9, 7, 3, 6]
+    let first: u64 = 0    // CCC sums over bank and branch, and over the account
+    let second: u64 = 0
+    let controls: [u64; 2] = [0, 0]
+    let check: u64 = 0    // the first two digits, the check digits of a Polish number
+    let rest: u64 = 0     // remainder of the digits after them
+    let count: u64 = 0
+    let end = i
+    let best = i
+    while count < 26 {
+        let next = if count == 0 {
+            i
+        } else if byte_or_zero(text, end) == '.' {
+            end + 1
+        } else {
+            wrap_gap(text, end)
+        }
+        let c = byte_or_zero(text, next)
+        if !is_digit(c) || (next > end && date_end(text, next) > next) { break }
+        let d = (c - '0').to_u64()
+        if count < 2 { check = check * 10 + d } else { rest = (rest * 10 + d) % 97 }
+        if count < 8 {
+            first = first + d * bank[count]
+        } else if count < 10 {
+            controls[count - 8] = d
+        } else if count < 20 {
+            second = second + d * account[count - 10]
+        }
+        end = next + 1
+        count = count + 1
+        let ccc = count == 20 && controls[0] == ccc_control(first) && controls[1] == ccc_control(second)
+        // "PL" is 2521 in the IBAN sum.
+        let polish = count == 26 && (rest * 1000000 + 252100 + check) % 97 == 1
+        if (ccc || polish) && ends_word(text, gaps, end) { best = end }
+    }
+    best
+}
+
+fn ccc_control(sum: u64) -> u64 {
+    let c = 11 - sum % 11
+    if c == 11 { 0 } else if c == 10 { 1 } else { c }
+}
+
+// A Spanish company id (CIF): a letter, seven digits and a control digit or
+// letter. Right after "CIF" or "NIF" the shape is enough.
+fn cif_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
+    let head = byte_or_zero(text, i)
+    if !is_one_of(upper(head), "ABCDEFGHJNPQRSUVW") { return i }
+    let from = after_gap(text, i + 1)
+    // A lower-case letter apart from the number is an ordinary word.
+    if head >= 'a' && from > i + 1 { return i }
+    let (number, count, stop) = id_digits(text, from, '.')
+    let seven = number
+    let control: u64 = 0
+    let end = stop
+    if count == 8 {
+        seven = number / 10
+        control = number % 10
+    } else if count == 7 {
+        let at = after_gap(text, stop)
+        let c = byte_or_zero(text, at)
+        if is_digit(c) {
+            control = (c - '0').to_u64()
+        } else if is_ascii_letter(c) {
+            let letters = "JABCDEFGHI"
+            control = 10
+            for k in 0..10 {
+                if letters.byte(k) == upper(c) { control = k }
+            }
+        } else {
+            return i
+        }
+        end = at + 1
+    } else {
+        return i
+    }
+    if !ends_word(text, gaps, end) { return i }
+    // Every second digit from the first counts double, by the sum of its digits.
+    let sum: u64 = 0
+    let left = seven
+    for k in 0..7 {
+        let d = left % 10
+        left = left / 10
+        sum = sum + if k % 2 == 0 { d * 2 % 10 + d * 2 / 10 } else { d }
+    }
+    let labels = ["cif", "nif"]
+    let labelled = for_label(text, gaps, i, labels[0]) || for_label(text, gaps, i, labels[1])
+    if control == (10 - sum % 10) % 10 || labelled { end } else { i }
+}
+
+// Whether `label`, in any letter case, stands before `i`, with at most some
+// spaces and : , = . or quote marks in between.
+fn for_label(text: str, gaps: Vec<bool>, i: u64, label: str) -> bool {
+    let end = i
+    while end > 0 && i - end < 8 && is_one_of(text.byte(end - 1), " \t:,=.\"'") { end = end - 1 }
+    if end < label.len() { return false }
+    let from = end - label.len()
+    for k in 0..label.len() {
+        let c = text.byte(from + k)
+        let l = label.byte(k)
+        // The capital of an ASCII letter, and of é or ó by their second byte, is 32 lower.
+        if c != l && !(c + 32 == l && ((l >= 'a' && l <= 'z') || l == 169 || l == 179)) { return false }
+    }
+    starts_word(text, gaps, from)
+}
+
+// A Polish tax number (NIP): ten digits, the last a weighted sum of the others
+// modulo 11, written in one piece or as 123-456-32-18 or 123-45-67-819.
+fn nip_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
+    if !is_digit(byte_or_zero(text, i)) { return i }
+    let weights: [u64; 9] = [6, 5, 7, 2, 3, 4, 5, 6, 7]
+    for format in ["dddddddddd", "ddd-ddd-dd-dd", "ddd-dd-dd-ddd"] {
+        let sum: u64 = 0
+        let count: u64 = 0
+        let good = true
+        for k in 0..format.len() {
+            let c = byte_or_zero(text, i + k)
+            if format.byte(k) == '-' {
+                good = c == '-' || c == ' '
+            } else if !is_digit(c) {
+                good = false
+            } else {
+                let d = (c - '0').to_u64()
+                if count < 9 { sum = sum + d * weights[count] } else { good = d == sum % 11 }
+                count = count + 1
+            }
+            if !good { break }
+        }
+        if good && ends_word(text, gaps, i + format.len()) { return i + format.len() }
+    }
+    i
 }
 
 test "iban" {
@@ -484,4 +629,27 @@ test "dates and amounts are not cards" {
     }
     assert found("1.234.567,89\t4.111.111,11", "") == ""
     assert found("4111.11\n1111.11\n1111.11", "") == ""
+}
+
+test "accounts without a country prefix" {
+    for account in ["61109010140000071219812874", "61 1090 1014 0000 0712 1981 2874", "21000418450200051332", "2100 0418 45 0200051332"] {
+        assert found("(${account}).", "") == "2:${account}"
+    }
+    assert found("61109010140000071219812875, 21000418460200051332", "") == ""
+}
+
+test "spanish company ids and polish tax ids" {
+    for id in ["B12345674", "B-12345674", "B 1234567-4", "A58818501", "P1234567D", "5260250274", "526-025-02-74", "526-02-50-274"] {
+        assert found("id (${id}).", "") == "6:${id}"
+    }
+    assert found("NIF B-12345674", "") == "6:B-12345674"
+    // After CIF or NIF the shape is enough.
+    for label in ["CIF ", "NIF: ", "cif="] {
+        assert found("${label}B12345670", "") == "6:B12345670"
+    }
+    assert found("B12345670 5260250275 2027-01-01 10:00 ref 12345674", "") == ""
+}
+
+test "grouped dni" {
+    assert found("DNI 12 345 678 Z.", "") == "6:12 345 678 Z"
 }

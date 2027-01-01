@@ -175,7 +175,7 @@ fn domain_end(text: str, from: u64) -> u64 {
 }
 
 fn has_at(text: str, i: u64, part: str) -> bool {
-    if part.len() > text.len() - i { return false }
+    if i > text.len() || part.len() > text.len() - i { return false }
     for k in 0..part.len() {
         if text.byte(i + k) != part.byte(k) { return false }
     }
@@ -193,6 +193,7 @@ fn key_spans(text: str, gaps: Vec<bool>, mut out: Vec<Span>) {
             i = i + 1
         }
     }
+    jwt_spans(text, gaps, mut out)
 }
 
 // End of a prefixed key starting at `i`, or `i` if there is none. The prefix must
@@ -200,27 +201,89 @@ fn key_spans(text: str, gaps: Vec<bool>, mut out: Vec<Span>) {
 fn token_key_end(text: str, gaps: Vec<bool>, i: u64) -> u64 {
     if !starts_word(text, gaps, i) { return i }
     let prefixes = [
-        "sk_live_", "sk_test_", "rk_live_", "sk-", "ghp_", "gho_", "github_pat_",
-        "AKIA", "xoxb-", "xoxp-",
+        "sk_live_", "sk_test_", "rk_live_", "rk_test_", "sk-", "ghp_", "gho_", "ghs_", "ghu_",
+        "ghr_", "github_pat_", "AKIA", "ASIA", "xoxb-", "xoxp-", "xoxe-", "xapp-", "whsec_", "AIza",
+        "glpat-", "npm_", "hf_", "SG.", "https://hooks.slack.com/services/",
     ]
     for prefix in prefixes {
         if has_at(text, i, prefix) {
             let from = i + prefix.len()
             let end = from
-            while end < text.len() && is_token_char(text.byte(end)) { end = end + 1 }
+            // Characters a format has besides the token characters.
+            let more = if has_at(text, i, "SG.") {
+                "."
+            } else if has_at(text, i, "https") {
+                "/"
+            } else if has_at(text, i, "whsec_") {
+                "+/="
+            } else {
+                ""
+            }
+            // "ASIA" also starts ordinary capitalised words with hyphens.
+            let capitals = has_at(text, i, "ASIA")
+            while end < text.len() {
+                let c = text.byte(end)
+                let takes = if capitals { is_digit(c) || (c >= 'A' && c <= 'Z') } else { is_token_char(c) || is_one_of(c, more) }
+                if !takes { break }
+                end = end + 1
+            }
+            // The full stop or slash of the sentence around is not part of it.
+            while end > from && (text.byte(end - 1) == '.' || text.byte(end - 1) == '/') { end = end - 1 }
             if end - from >= 16 { return end }
         }
     }
     i
 }
 
-// Whether an escape such as \n (two characters) or %3D ends just before `i`.
+fn is_one_of(c: u8, set: str) -> bool {
+    for k in 0..set.len() {
+        if set.byte(k) == c { return true }
+    }
+    false
+}
+
+fn token_run_end(text: str, i: u64) -> u64 {
+    let end = i
+    while end < text.len() && is_token_char(text.byte(end)) { end = end + 1 }
+    end
+}
+
+// JSON web tokens, as eyJ….eyJ….signature. Found from the full stop before the
+// second part, so that a long run without one is not scanned for every "eyJ".
+fn jwt_spans(text: str, gaps: Vec<bool>, mut out: Vec<Span>) {
+    let head = "ey${"J"}"
+    let middle = ".${head}"
+    for dot in 0..text.len() {
+        if !has_at(text, dot, middle) { continue }
+        let second = token_run_end(text, dot + 1)
+        if second >= text.len() || text.byte(second) != '.' { continue }
+        let run = dot
+        while run > 0 && is_token_char(text.byte(run - 1)) { run = run - 1 }
+        for i in run..dot {
+            if has_at(text, i, head) && starts_word(text, gaps, i) {
+                out.push(Span { start: i, end: token_run_end(text, second + 1), kind: 7 })
+                break
+            }
+        }
+    }
+}
+
+// Whether an escape such as \n, \u0026, %3D or %253D ends just before `i`.
 fn after_escape(text: str, i: u64) -> bool {
     if i >= 2 && text.byte(i - 2) == '\\' {
         let c = text.byte(i - 1)
         if c == 'n' || c == 'r' || c == 't' { return true }
     }
-    i >= 3 && text.byte(i - 3) == '%' && is_hex(text.byte(i - 2)) && is_hex(text.byte(i - 1))
+    if i >= 6 && has_at(text, i - 6, r#"\u"#) && all_hex(text, i - 4, i) { return true }
+    if i >= 5 && has_at(text, i - 5, "%25") && all_hex(text, i - 2, i) { return true }
+    i >= 3 && text.byte(i - 3) == '%' && all_hex(text, i - 2, i)
+}
+
+fn all_hex(text: str, from: u64, to: u64) -> bool {
+    for k in from..to {
+        if !is_hex(text.byte(k)) { return false }
+    }
+    true
 }
 
 fn is_hex(c: u8) -> bool {
@@ -360,4 +423,34 @@ test "a long run of braces is scanned once" {
     // The largest text the page accepts must not stall on leading wrappers.
     let braces = "{".repeat(1048576)
     assert found("${braces}x@b.es", "") == "1:x@b.es"
+}
+
+test "more key prefixes" {
+    let q = "Q".repeat(20)
+    let (a, b) = ("gh", "AS")
+    for key in [
+        "${a}s_${q}", "${a}u_${q}", "${a}r_${q}", "${b}IA${q}", "rk_${"test"}_${q}", "wh${"sec"}_${q}+/=", "AI${"za"}${q}",
+        "gl${"pat"}-${q}", "np${"m"}_${q}", "S${"G"}.${q}.${q}", "h${"f"}_${q}", "xa${"pp"}-1-${q}", "xo${"xe"}-${q}",
+        "https://hooks.${"slack"}.com/services/T000/B000/${q}", "ey${"J"}${q}.ey${"J"}${q}.${q}_-", "ey${"J"}a.ey${"J"}b.",
+    ] {
+        assert found("(${key}) ok", "") == "7:${key}"
+    }
+    assert found("ASIA-PACIFIC-REGIONAL-OFFICE, SG.Singapore, ey${"J"}${q}.${q}", "") == ""
+}
+
+test "encoded at and plus signs" {
+    for at in ["%40", r#"\u0040"#] {
+        assert found("q: jan${at}firma.pl, x", "") == "1:jan${at}firma.pl"
+    }
+    for plus in ["%2B", "%2b", r#"\u002B"#, r#"\u002b"#] {
+        assert found("tel=${plus}34600123456&x", "") == "4:${plus}34600123456"
+    }
+}
+
+test "escapes end a token" {
+    let key = "sk-${"Q".repeat(20)}"
+    for before in [r#"\u0026"#, "%253D"] {
+        assert found("x${before}${key}", "") == "7:${key}"
+        assert found("x${before}600 123 456", "") == "4:600 123 456"
+    }
 }
