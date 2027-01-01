@@ -125,6 +125,15 @@ function mask(text, spans, restored) {
 const STRINGS = {
   en: {
     path: '',
+    eyebrow: 'Experimental · Privacy',
+    head: 'Check before ',
+    headAccent: 'you paste',
+    facts: ['No account', 'Works offline', 'Open source · Apache-2.0'],
+    source: 'Source ↗',
+    theme: 'Toggle theme',
+    security: 'Security',
+    securityUrl: 'https://dekimu.com/security',
+    status: 'Status',
     title: 'Check before you paste',
     intro: 'Helps you remove personal details and secrets before you paste text into an AI chat or a support ticket. For businesses and freelancers.',
     input: 'Your text',
@@ -169,6 +178,15 @@ const STRINGS = {
   },
   es: {
     path: 'es/',
+    eyebrow: 'Experimental · Privacidad',
+    head: 'Revisa antes ',
+    headAccent: 'de pegar',
+    facts: ['Sin cuenta', 'Funciona sin conexión', 'Código abierto · Apache-2.0'],
+    source: 'Código ↗',
+    theme: 'Cambiar tema',
+    security: 'Seguridad',
+    securityUrl: 'https://dekimu.com/es/security',
+    status: 'Estado',
     title: 'Revisa antes de pegar',
     intro: 'Te ayuda a quitar datos personales y secretos antes de pegar un texto en un chat de IA o en un ticket de soporte. Para empresas y autónomos.',
     input: 'Tu texto',
@@ -213,6 +231,15 @@ const STRINGS = {
   },
   pl: {
     path: 'pl/',
+    eyebrow: 'Eksperymentalne · Prywatność',
+    head: 'Sprawdź, ',
+    headAccent: 'zanim wkleisz',
+    facts: ['Bez konta', 'Działa offline', 'Otwarty kod · Apache-2.0'],
+    source: 'Kod ↗',
+    theme: 'Zmień motyw',
+    security: 'Bezpieczeństwo',
+    securityUrl: 'https://dekimu.com/security',
+    status: 'Status',
     title: 'Sprawdź, zanim wkleisz',
     intro: 'Pomaga usunąć dane osobowe i sekrety, zanim wkleisz tekst do czatu z AI lub do zgłoszenia w pomocy technicznej. Dla firm i freelancerów.',
     input: 'Twój tekst',
@@ -371,6 +398,11 @@ function changed() {
   else if (input.value.length + words.value.length <= SLOW) check();
   else timer = setTimeout(check, 250);
 }
+
+// Dark unless toggled. The choice is not kept, because this page stores nothing.
+$('theme').addEventListener('click', () => {
+  document.documentElement.toggleAttribute('data-light');
+});
 
 input.addEventListener('input', changed);
 words.addEventListener('input', changed);

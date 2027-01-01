@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <title>Revisa antes de pegar</title>
 <meta name="description" content="Te ayuda a quitar datos personales y secretos antes de pegar un texto en un chat de IA o en un ticket de soporte. Para empresas y autónomos.">
 <link rel="canonical" href="https://check.dekimu.com/es/">
@@ -13,50 +14,72 @@
 <link rel="preload" href="/fonts/montserrat-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/montserrat-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/montserrat-900.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/jetbrains-mono-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
-<div class="topline"></div>
-<header><div class="bar"><a class="brand" href="https://dekimu.com"><svg viewBox="0 0 120 120" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="44" stroke-opacity="0.14" stroke-width="3"/><circle cx="60" cy="60" r="28" stroke-opacity="0.35" stroke-width="5"/></g><circle cx="60" cy="60" r="13" fill="#3d8ef8"/></svg>Dekimu</a></div></header>
-<main>
-  <h1>Revisa antes de pegar</h1>
-  <p class="intro">Te ayuda a quitar datos personales y secretos antes de pegar un texto en un chat de IA o en un ticket de soporte. Para empresas y autónomos.</p>
-  <noscript><p class="error">Esta página necesita JavaScript. El trabajo se hace en tu navegador.</p></noscript>
-  <div class="panes">
-    <section class="pane">
-      <label class="head" for="input">Tu texto</label>
-      <textarea id="input" class="box" placeholder="Pega aquí tu texto" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
-    </section>
-    <section class="pane" aria-labelledby="output-label">
-      <div class="head">
-        <h2 id="output-label">Copia enmascarada</h2>
-        <span id="copy-status" role="status"></span>
-        <button id="copy" type="button" disabled>Copiar</button>
-      </div>
-      <div id="output" class="box" translate="no" role="group" aria-labelledby="output-label" aria-describedby="output-help"></div>
-    </section>
+<div class="topline" aria-hidden="true"></div>
+<nav class="sitenav">
+  <div class="bar">
+    <a class="brand" href="/es/"><svg viewBox="0 0 120 120" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="44" stroke-opacity="0.14" stroke-width="1.5"/><circle cx="60" cy="60" r="28" stroke-opacity="0.35" stroke-width="2.5"/></g><circle class="dot" cx="60" cy="60" r="13"/></svg><span>Dekimu Check</span></a>
+    <div class="actions">
+      <a class="link" href="#how">Cómo comprobarlo</a>
+      <a class="link" href="https://github.com/dekimuhq/paste-check">Código ↗</a>
+      <button id="theme" type="button" aria-label="Cambiar tema"><span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg></span></button>
+    </div>
   </div>
-  <p id="output-help" class="quiet">Selecciona un dato oculto para ver el original. Selecciónalo otra vez para ocultarlo.</p>
-  <label class="head" for="words">Oculta también estas palabras</label>
-  <textarea id="words" rows="2" placeholder="Una por línea o separadas por comas, por ejemplo un cliente o una persona" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
-  <p id="error" class="error" role="alert"></p>
-  <p id="summary" role="status"></p>
-  <p class="limit">Los nombres solo se ocultan si los pones en la lista, y tienes que añadir también sus otras formas. Se le pueden escapar cosas: lee el resultado antes de enviarlo. <span class="quiet">No encuentra por sí sola nombres ni direcciones postales. Se le pueden escapar números escritos sin espacios o sin +.</span></p>
-  <p class="local">Esta página no envía tu texto a ningún sitio.</p>
-  <details>
-    <summary>Cómo comprobarlo</summary>
-    <ul><li>Carga esta página, desconéctate de internet y después pega y copia. Sigue funcionando.</li><li>O abre las herramientas de desarrollo del navegador, ve a la pestaña Red y pega. No se hace ninguna petición.</li><li>Las extensiones del navegador y los gestores de portapapeles pueden leer lo que pegas en cualquier página, también en esta.</li></ul>
-  </details>
-  <p class="quiet">Hecho por Dekimu · páginas de privacidad para tu web: <a href="https://miniterms.com">miniterms</a></p>
+</nav>
+<main>
+  <header class="hero">
+    <div class="wrap">
+      <p class="eyebrow">Experimental · Privacidad</p>
+      <h1>Revisa antes <span>de pegar</span></h1>
+      <p class="lead">Te ayuda a quitar datos personales y secretos antes de pegar un texto en un chat de IA o en un ticket de soporte. Para empresas y autónomos.</p>
+      <noscript><p class="error">Esta página necesita JavaScript. El trabajo se hace en tu navegador.</p></noscript>
+      <div class="panes">
+        <section class="pane">
+          <label class="head" for="input">Tu texto</label>
+          <textarea id="input" class="box" placeholder="Pega aquí tu texto" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
+          <label class="head" for="words">Oculta también estas palabras</label>
+          <textarea id="words" rows="2" placeholder="Una por línea o separadas por comas, por ejemplo un cliente o una persona" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
+        </section>
+        <section class="pane" aria-labelledby="output-label">
+          <div class="head">
+            <h2 id="output-label">Copia enmascarada</h2>
+            <span id="copy-status" role="status"></span>
+            <button id="copy" class="btn" type="button" disabled>Copiar</button>
+          </div>
+          <div id="output" class="box" translate="no" role="group" aria-labelledby="output-label" aria-describedby="output-help"></div>
+          <p id="summary" role="status"></p>
+          <p id="error" class="error" role="alert"></p>
+          <p id="output-help" class="hint">Selecciona un dato oculto para ver el original. Selecciónalo otra vez para ocultarlo.</p>
+        </section>
+      </div>
+      <p class="limit">Los nombres solo se ocultan si los pones en la lista, y tienes que añadir también sus otras formas. Se le pueden escapar cosas: lee el resultado antes de enviarlo. No encuentra por sí sola nombres ni direcciones postales. Se le pueden escapar números escritos sin espacios o sin +.</p>
+      <p class="local">Esta página no envía tu texto a ningún sitio.</p>
+      <ul class="facts"><li>Sin cuenta</li><li>Funciona sin conexión</li><li>Código abierto · Apache-2.0</li></ul>
+    </div>
+  </header>
+  <section id="how" class="section wrap">
+    <h2>Cómo comprobarlo</h2>
+    <ul class="rows"><li>Carga esta página, desconéctate de internet y después pega y copia. Sigue funcionando.</li><li>O abre las herramientas de desarrollo del navegador, ve a la pestaña Red y pega. No se hace ninguna petición.</li><li>Las extensiones del navegador y los gestores de portapapeles pueden leer lo que pegas en cualquier página, también en esta.</li></ul>
+    <p class="hint">Hecho por Dekimu · páginas de privacidad para tu web: <a href="https://miniterms.com">miniterms</a></p>
+  </section>
 </main>
 <footer>
-  <span class="brand"><svg viewBox="0 0 120 120" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="44" stroke-opacity="0.14" stroke-width="3"/><circle cx="60" cy="60" r="28" stroke-opacity="0.35" stroke-width="5"/></g><circle cx="60" cy="60" r="13" fill="#3d8ef8"/></svg>© 2027 Dekimu</span>
-  <a href="https://dekimu.com/es/legal">Legal</a>
-  <details class="lang">
-    <summary aria-label="Idioma">ES</summary>
-    <nav aria-label="Idioma"><a href="/" hreflang="en" lang="en">EN</a><a href="/es/" hreflang="es" lang="es" aria-current="page">ES</a><a href="/pl/" hreflang="pl" lang="pl">PL</a></nav>
-  </details>
+  <div class="bar">
+    <span class="brand"><a href="https://dekimu.com" aria-label="Dekimu"><svg viewBox="0 0 120 120" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="44" stroke-opacity="0.14" stroke-width="1.5"/><circle cx="60" cy="60" r="28" stroke-opacity="0.35" stroke-width="2.5"/></g><circle class="dot" cx="60" cy="60" r="13"/></svg></a>© 2027 Dekimu</span>
+    <div class="links">
+      <a href="https://dekimu.com/es/legal">Legal</a>
+      <a href="https://dekimu.com/es/security">Seguridad</a>
+      <a href="https://status.dekimu.com">Estado</a>
+      <details class="lang">
+        <summary aria-label="Idioma">ES</summary>
+        <nav aria-label="Idioma"><a href="/" hreflang="en" lang="en">EN</a><a href="/es/" hreflang="es" lang="es" aria-current="page">ES</a><a href="/pl/" hreflang="pl" lang="pl">PL</a></nav>
+      </details>
+    </div>
+  </div>
 </footer>
 </body>
 </html>

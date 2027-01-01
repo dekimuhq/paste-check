@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <title>{{title}}</title>
 <meta name="description" content="{{intro}}">
 <link rel="canonical" href="https://check.dekimu.com/{{path}}">
@@ -13,50 +14,72 @@
 <link rel="preload" href="/fonts/montserrat-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/montserrat-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/montserrat-900.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/jetbrains-mono-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
-<div class="topline"></div>
-<header><div class="bar"><a class="brand" href="https://dekimu.com"><svg viewBox="0 0 120 120" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="44" stroke-opacity="0.14" stroke-width="3"/><circle cx="60" cy="60" r="28" stroke-opacity="0.35" stroke-width="5"/></g><circle cx="60" cy="60" r="13" fill="#3d8ef8"/></svg>Dekimu</a></div></header>
-<main>
-  <h1>{{title}}</h1>
-  <p class="intro">{{intro}}</p>
-  <noscript><p class="error">{{noScript}}</p></noscript>
-  <div class="panes">
-    <section class="pane">
-      <label class="head" for="input">{{input}}</label>
-      <textarea id="input" class="box" placeholder="{{inputHint}}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
-    </section>
-    <section class="pane" aria-labelledby="output-label">
-      <div class="head">
-        <h2 id="output-label">{{output}}</h2>
-        <span id="copy-status" role="status"></span>
-        <button id="copy" type="button" disabled>{{copy}}</button>
-      </div>
-      <div id="output" class="box" translate="no" role="group" aria-labelledby="output-label" aria-describedby="output-help"></div>
-    </section>
+<div class="topline" aria-hidden="true"></div>
+<nav class="sitenav">
+  <div class="bar">
+    <a class="brand" href="/{{path}}"><svg viewBox="0 0 120 120" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="44" stroke-opacity="0.14" stroke-width="1.5"/><circle cx="60" cy="60" r="28" stroke-opacity="0.35" stroke-width="2.5"/></g><circle class="dot" cx="60" cy="60" r="13"/></svg><span>Dekimu Check</span></a>
+    <div class="actions">
+      <a class="link" href="#how">{{how}}</a>
+      <a class="link" href="https://github.com/dekimuhq/paste-check">{{source}}</a>
+      <button id="theme" type="button" aria-label="{{theme}}"><span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg></span></button>
+    </div>
   </div>
-  <p id="output-help" class="quiet">{{outputHelp}}</p>
-  <label class="head" for="words">{{words}}</label>
-  <textarea id="words" rows="2" placeholder="{{wordsHint}}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
-  <p id="error" class="error" role="alert"></p>
-  <p id="summary" role="status"></p>
-  <p class="limit">{{limit}} <span class="quiet">{{alsoMissed}}</span></p>
-  <p class="local">{{local}}</p>
-  <details>
-    <summary>{{how}}</summary>
-    <ul>{{howSteps}}</ul>
-  </details>
-  <p class="quiet">{{made}} <a href="https://miniterms.com">miniterms</a></p>
+</nav>
+<main>
+  <header class="hero">
+    <div class="wrap">
+      <p class="eyebrow">{{eyebrow}}</p>
+      <h1>{{head}}<span>{{headAccent}}</span></h1>
+      <p class="lead">{{intro}}</p>
+      <noscript><p class="error">{{noScript}}</p></noscript>
+      <div class="panes">
+        <section class="pane">
+          <label class="head" for="input">{{input}}</label>
+          <textarea id="input" class="box" placeholder="{{inputHint}}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
+          <label class="head" for="words">{{words}}</label>
+          <textarea id="words" rows="2" placeholder="{{wordsHint}}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
+        </section>
+        <section class="pane" aria-labelledby="output-label">
+          <div class="head">
+            <h2 id="output-label">{{output}}</h2>
+            <span id="copy-status" role="status"></span>
+            <button id="copy" class="btn" type="button" disabled>{{copy}}</button>
+          </div>
+          <div id="output" class="box" translate="no" role="group" aria-labelledby="output-label" aria-describedby="output-help"></div>
+          <p id="summary" role="status"></p>
+          <p id="error" class="error" role="alert"></p>
+          <p id="output-help" class="hint">{{outputHelp}}</p>
+        </section>
+      </div>
+      <p class="limit">{{limit}} {{alsoMissed}}</p>
+      <p class="local">{{local}}</p>
+      <ul class="facts">{{facts}}</ul>
+    </div>
+  </header>
+  <section id="how" class="section wrap">
+    <h2>{{how}}</h2>
+    <ul class="rows">{{howSteps}}</ul>
+    <p class="hint">{{made}} <a href="https://miniterms.com">miniterms</a></p>
+  </section>
 </main>
 <footer>
-  <span class="brand"><svg viewBox="0 0 120 120" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="44" stroke-opacity="0.14" stroke-width="3"/><circle cx="60" cy="60" r="28" stroke-opacity="0.35" stroke-width="5"/></g><circle cx="60" cy="60" r="13" fill="#3d8ef8"/></svg>© 2027 Dekimu</span>
-  <a href="{{legalUrl}}">{{legal}}</a>
-  <details class="lang">
-    <summary aria-label="{{languages}}">{{code}}</summary>
-    <nav aria-label="{{languages}}">{{languageLinks}}</nav>
-  </details>
+  <div class="bar">
+    <span class="brand"><a href="https://dekimu.com" aria-label="Dekimu"><svg viewBox="0 0 120 120" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="44" stroke-opacity="0.14" stroke-width="1.5"/><circle cx="60" cy="60" r="28" stroke-opacity="0.35" stroke-width="2.5"/></g><circle class="dot" cx="60" cy="60" r="13"/></svg></a>© 2027 Dekimu</span>
+    <div class="links">
+      <a href="{{legalUrl}}">{{legal}}</a>
+      <a href="{{securityUrl}}">{{security}}</a>
+      <a href="https://status.dekimu.com">{{status}}</a>
+      <details class="lang">
+        <summary aria-label="{{languages}}">{{code}}</summary>
+        <nav aria-label="{{languages}}">{{languageLinks}}</nav>
+      </details>
+    </div>
+  </div>
 </footer>
 </body>
 </html>

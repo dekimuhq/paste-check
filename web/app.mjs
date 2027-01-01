@@ -117,6 +117,11 @@ function changed() {
   else timer = setTimeout(check, 250);
 }
 
+// Dark unless toggled. The choice is not kept, because this page stores nothing.
+$('theme').addEventListener('click', () => {
+  document.documentElement.toggleAttribute('data-light');
+});
+
 input.addEventListener('input', changed);
 words.addEventListener('input', changed);
 
