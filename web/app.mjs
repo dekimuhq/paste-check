@@ -150,6 +150,24 @@ const observer = new IntersectionObserver((entries) => {
 });
 for (const element of document.querySelectorAll('.reveal')) observer.observe(element);
 
+// Momentum scroll with the settings of @dekimuhq/shell/smooth-scroll. The
+// text boxes keep their own scrolling.
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const lenis = new globalThis.Lenis({
+    duration: 1.05,
+    easing: (t) => 1 - (1 - t) ** 3,
+    smoothWheel: true,
+    touchMultiplier: 1.6,
+    autoRaf: true,
+    prevent: (node) => node !== document.documentElement && node !== document.body
+      && node.scrollHeight > node.clientHeight && /auto|scroll|overlay/.test(getComputedStyle(node).overflowY),
+  });
+  document.querySelector('a[href="#how"]').addEventListener('click', (event) => {
+    event.preventDefault();
+    lenis.scrollTo('#how');
+  });
+}
+
 input.addEventListener('input', changed);
 words.addEventListener('input', changed);
 

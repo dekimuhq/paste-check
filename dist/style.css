@@ -70,7 +70,6 @@ body, .pane, textarea, .box, .sitenav { transition: background-color 0.25s, colo
   .reveal.in { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  html { scroll-behavior: smooth; }
   .btn:not(:disabled):active, #theme:active { transform: scale(0.96); }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -81,6 +80,8 @@ body, .pane, textarea, .box, .sitenav { transition: background-color 0.25s, colo
 .wipe::view-transition-old(root), .wipe::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 .wipe::view-transition-new(root) { z-index: 2; }
 .wipe, .wipe *, .wipe *::before, .wipe *::after { transition: none !important; }
+
+html.lenis, html.lenis body { height: auto; }
 
 .topline { position: fixed; top: 0; left: 0; right: 0; height: 1.5px; z-index: 40; opacity: 0.45; pointer-events: none;
   background: linear-gradient(90deg, transparent 0%, var(--accent) 40%, var(--accent) 60%, transparent 100%); }

@@ -173,3 +173,16 @@ test('a double click does not leave an item revealed', async ({ page }) => {
     await expect(item).toHaveText(label);
   }
 });
+
+test('the wheel scrolls with momentum, not in one jump', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 610 });
+  await open(page);
+  await expect(page.locator('html')).toHaveClass(/lenis/);
+  await page.mouse.move(40, 300);
+  await page.mouse.wheel(0, 400);
+  await page.waitForTimeout(100);
+  const early = await page.evaluate(() => scrollY);
+  expect(early).toBeGreaterThan(0);
+  expect(early).toBeLessThan(380);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(400);
+});

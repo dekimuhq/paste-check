@@ -68,4 +68,4 @@ npx playwright install chromium
 npx playwright test
 ```
 
-Apache-2.0. The Montserrat and JetBrains Mono fonts in `web/fonts/` are under the SIL Open Font License; see `web/fonts/OFL.txt`.
+Apache-2.0. The Montserrat and JetBrains Mono fonts in `web/fonts/` are under the SIL Open Font License; see `web/fonts/OFL.txt`. Lenis in `web/vendor/` is under the MIT License; see `web/vendor/lenis.LICENSE.txt`.
