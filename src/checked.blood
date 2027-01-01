@@ -1,0 +1,366 @@
+namespace paste_check
+
+// Values that a check digit or a fixed national format confirms. As in the key
+// rules, a value must start and end outside a word.
+pub fn checked_spans(text: str, mut out: Vec<Span>) {
+    for i in 0..text.len() {
+        if !starts_word(text, i) { continue }
+        add(mut out, i, iban_end(text, i), 2)
+        add(mut out, i, card_end(text, i), 3)
+        add(mut out, i, vat_end(text, i), 5)
+        add(mut out, i, std.num.max(dni_end(text, i), nie_end(text, i)), 6)
+        add(mut out, i, pesel_end(text, i), 6)
+    }
+}
+
+// An end equal to the start means that nothing was found.
+fn add(mut out: Vec<Span>, start: u64, end: u64, kind: u32) {
+    if end > start { out.push(Span { start, end, kind }) }
+}
+
+fn starts_word(text: str, i: u64) -> bool {
+    word_char_before(text, i) == 0 || after_escape(text, i)
+}
+
+fn ends_word(text: str, i: u64) -> bool { word_char_at(text, i) == 0 }
+
+fn is_ascii_upper(c: u8) -> bool { c >= 'A' && c <= 'Z' }
+
+fn upper(c: u8) -> u8 { if c >= 'a' && c <= 'z' { c - 32 } else { c } }
+
+fn byte_or_zero(text: str, i: u64) -> u8 {
+    if i < text.len() { text.byte(i) } else { 0 }
+}
+
+// Bytes taken by one separator at `i`: a space or a hyphen, including the
+// non-breaking and thin forms that come with text copied from PDFs and pages.
+fn separator(text: str, i: u64) -> u64 {
+    let c = byte_or_zero(text, i)
+    if c == ' ' || c == '-' { return 1 }
+    // U+00A0
+    if c == 194 && byte_or_zero(text, i + 1) == 160 { return 2 }
+    // U+2007, U+2009, U+2011, U+2012, U+2013, U+202F
+    if c == 226 && byte_or_zero(text, i + 1) == 128 {
+        let last = byte_or_zero(text, i + 2)
+        if last == 135 || last == 137 || (last >= 145 && last <= 147) || last == 175 { return 3 }
+    }
+    0
+}
+
+// Where the text goes on after up to three separators at `i`; `i` if there are none.
+fn after_gap(text: str, i: u64) -> u64 {
+    let end = i
+    for _ in 0..3 {
+        let width = separator(text, end)
+        if width == 0 { break }
+        end = end + width
+    }
+    end
+}
+
+// End of the longest run from `i`, in groups, whose mod-97 check holds; `i` if none.
+fn iban_end(text: str, i: u64) -> u64 {
+    let first = byte_or_zero(text, i)
+    let second = byte_or_zero(text, i + 1)
+    if !is_ascii_letter(first) || !is_ascii_letter(second) { return i }
+    // "ES 91 ..." is accepted in capitals only; in lower case it is prose.
+    let p = if is_ascii_upper(first) && is_ascii_upper(second) { after_gap(text, i + 2) } else { i + 2 }
+    let tens = byte_or_zero(text, p)
+    if !is_digit(tens) { return i }
+    let q = after_gap(text, p + 1)
+    let units = byte_or_zero(text, q)
+    if !is_digit(units) { return i }
+
+    let lower = first >= 'a'
+    let end = q + 1
+    let best = i
+    let count: u64 = 4
+    let rest: u64 = 0   // remainder of everything after the first four characters
+    while count < 34 {
+        let next = after_gap(text, end)
+        let c = byte_or_zero(text, next)
+        if is_digit(c) {
+            rest = (rest * 10 + (c - '0').to_u64()) % 97
+        } else if is_ascii_letter(c) {
+            // After a gap, a change of case means that ordinary words have begun.
+            if next > end && (c >= 'a') != lower { break }
+            rest = (rest * 100 + letter_value(c)) % 97
+        } else {
+            break
+        }
+        end = next + 1
+        count = count + 1
+        if count >= 15 && ends_word(text, end) {
+            let r = (rest * 100 + letter_value(first)) % 97
+            r = (r * 100 + letter_value(second)) % 97
+            r = (r * 100 + (tens - '0').to_u64() * 10 + (units - '0').to_u64()) % 97
+            if r == 1 { best = end }
+        }
+    }
+    best
+}
+
+fn letter_value(c: u8) -> u64 { (upper(c) - 'A').to_u64() + 10 }
+
+// End of the longest run of 13 to 19 digits from `i` that passes the Luhn check.
+fn card_end(text: str, i: u64) -> u64 {
+    if !is_digit(byte_or_zero(text, i)) { return i }
+    let end = i
+    let best = i
+    let count: u64 = 0
+    // Luhn sums with the last digit taken as it is (`plain`) or doubled (`other`).
+    let plain: u64 = 0
+    let other: u64 = 0
+    while count < 19 {
+        let next = after_gap(text, end)
+        let c = byte_or_zero(text, next)
+        if !is_digit(c) { break }
+        let d = (c - '0').to_u64()
+        let doubled = if d > 4 { d * 2 - 9 } else { d * 2 }
+        let (a, b) = (other + d, plain + doubled)
+        plain = a
+        other = b
+        end = next + 1
+        count = count + 1
+        if count >= 13 && plain % 10 == 0 && ends_word(text, end) { best = end }
+    }
+    best
+}
+
+// The number formats of each member state after the prefix, from the VIES table.
+// d digit, a letter, f digit or letter but not O or I, s digit, letter, + or *;
+// U, B, 0 and 1 stand for themselves. RO is handled apart: 2 to 10 digits.
+fn vat_formats(first: u8, second: u8) -> str {
+    let country = "ATBEBGCYCZDEDKEEELESFIFRHRHUIEITLTLULVMTNLPLPTROSESISK"
+    let formats = [
+        "Udddddddd", "0ddddddddd 1ddddddddd", "ddddddddd dddddddddd", "dddddddda",
+        "dddddddd ddddddddd dddddddddd", "ddddddddd", "dddddddd", "ddddddddd", "ddddddddd",
+        "adddddddd dddddddda addddddda", "dddddddd", "ffddddddddd", "ddddddddddd", "dddddddd",
+        "ddddddda dddddddaa dsddddda", "ddddddddddd", "ddddddddd dddddddddddd", "dddddddd",
+        "ddddddddddd", "dddddddd", "dddddddddBdd", "dddddddddd", "ddddddddd", "",
+        "dddddddddddd", "dddddddd", "dddddddddd",
+    ]
+    for k in 0..formats.len() {
+        if country.byte(k * 2) == first && country.byte(k * 2 + 1) == second {
+            return formats[k].clone()
+        }
+    }
+    ""
+}
+
+fn fits(c: u8, class: u8) -> bool {
+    if class == 'd' { return is_digit(c) }
+    if class == 'a' { return is_ascii_upper(c) }
+    if class == 'f' { return is_digit(c) || (is_ascii_upper(c) && c != 'O' && c != 'I') }
+    if class == 's' { return is_digit(c) || is_ascii_upper(c) || c == '+' || c == '*' }
+    c == class
+}
+
+fn matches_format(body: str, formats: str) -> bool {
+    let k: u64 = 0        // position in the current format
+    let good = true
+    for i in 0..formats.len() + 1 {
+        let class = byte_or_zero(formats, i)
+        if class == ' ' || class == 0 {
+            if good && k == body.len() { return true }
+            k = 0
+            good = true
+        } else {
+            good = good && k < body.len() && fits(body.byte(k), class)
+            k = k + 1
+        }
+    }
+    false
+}
+
+fn vat_end(text: str, i: u64) -> u64 {
+    let first = byte_or_zero(text, i)
+    let second = byte_or_zero(text, i + 1)
+    if !is_ascii_letter(first) || !is_ascii_letter(second) { return i }
+    let (a, b) = (upper(first), upper(second))
+    let romania = a == 'R' && b == 'O'
+    let formats = vat_formats(a, b)
+    if formats.is_empty() && !romania { return i }
+
+    // Groups are accepted after a capital prefix only; "de 12" is prose.
+    let grouped = is_ascii_upper(first) && is_ascii_upper(second)
+    let body: str = ""
+    let end = i + 2
+    let best = i
+    while body.len() < 12 {
+        let next = if grouped { vat_gap(text, end) } else { end }
+        let c = byte_or_zero(text, next)
+        let mark = (c == '+' || c == '*') && a == 'I' && b == 'E'
+        if !is_digit(c) && !is_ascii_letter(c) && !mark { break }
+        let byte = upper(c)
+        if byte >= 128 { break }
+        body.push_byte(byte)
+        end = next + 1
+        let known = if romania {
+            body.len() >= 2 && body.len() <= 10 && all_digits(body)
+        } else {
+            matches_format(body, formats)
+        }
+        if known && ends_word(text, end) { best = end }
+    }
+    best
+}
+
+// A VAT number may also be grouped with full stops.
+fn vat_gap(text: str, i: u64) -> u64 {
+    let from = if byte_or_zero(text, i) == '.' { i + 1 } else { i }
+    after_gap(text, from)
+}
+
+fn all_digits(s: str) -> bool {
+    for i in 0..s.len() {
+        if !is_digit(s.byte(i)) { return false }
+    }
+    true
+}
+
+// A DNI: eight digits, which may carry thousands stops, and the control letter.
+fn dni_end(text: str, i: u64) -> u64 {
+    let end = i
+    let number: u64 = 0
+    for count in 0..8 {
+        if (count == 2 || count == 5) && byte_or_zero(text, end) == '.' { end = end + 1 }
+        let c = byte_or_zero(text, end)
+        if !is_digit(c) { return i }
+        number = number * 10 + (c - '0').to_u64()
+        end = end + 1
+    }
+    control_letter_end(text, i, end, number)
+}
+
+// A NIE: X, Y or Z (read as 0, 1 or 2), seven digits and the control letter.
+fn nie_end(text: str, i: u64) -> u64 {
+    let head = upper(byte_or_zero(text, i))
+    if head != 'X' && head != 'Y' && head != 'Z' { return i }
+    let number = (head - 'X').to_u64()
+    let end = after_gap(text, i + 1)
+    for _ in 0..7 {
+        let c = byte_or_zero(text, end)
+        if !is_digit(c) { return i }
+        number = number * 10 + (c - '0').to_u64()
+        end = end + 1
+    }
+    control_letter_end(text, i, end, number)
+}
+
+fn control_letter_end(text: str, i: u64, end: u64, number: u64) -> u64 {
+    let at = after_gap(text, end)
+    let letters = "TRWAGMYFPDXBNJZSQVHLCKE"
+    if upper(byte_or_zero(text, at)) != letters.byte(number % 23) || !ends_word(text, at + 1) {
+        return i
+    }
+    at + 1
+}
+
+// A PESEL: ten digits weighted 1,3,7,9 and repeating, then the check digit.
+fn pesel_end(text: str, i: u64) -> u64 {
+    let weights: [u64; 4] = [1, 3, 7, 9]
+    let sum: u64 = 0
+    for k in 0..11 {
+        let c = byte_or_zero(text, i + k)
+        if !is_digit(c) { return i }
+        let d = (c - '0').to_u64()
+        if k < 10 {
+            sum = sum + d * weights[k % 4]
+        } else if d != (10 - sum % 10) % 10 {
+            return i
+        }
+    }
+    if ends_word(text, i + 11) { i + 11 } else { i }
+}
+
+test "iban" {
+    assert found("ES9121000418450200051332", "") == "2:ES9121000418450200051332"
+    assert found("IBAN ES91 2100 0418 4502 0005 1332 today", "") == "2:ES91 2100 0418 4502 0005 1332"
+    assert found("PL61 1090 1014 0000 0712 1981 2874", "") == "2:PL61 1090 1014 0000 0712 1981 2874"
+    assert found("ES9121000418450200051333", "") == ""
+}
+
+test "card" {
+    assert found("4111 1111 1111 1111", "") == "3:4111 1111 1111 1111"
+    assert found("4111111111111112", "") == ""
+}
+
+test "national id" {
+    assert found("DNI 12345678Z, NIE X1234567L", "") == "6:12345678Z|6:X1234567L"
+    assert found("PESEL 44051401359", "") == "6:44051401359"
+    assert found("12345678A 44051401358", "") == ""
+}
+
+test "vat" {
+    assert found("DE123456789 ESB12345678 PL1234567890", "") == "5:DE123456789|5:ESB12345678|5:PL1234567890"
+    assert found("DE12 XX123456789", "") == ""
+}
+
+test "iban forms" {
+    for iban in [
+        "GB82 WEST 1234 5698 7654 32", "ES91-2100-0418-4502-0005-1332", "es9121000418450200051332",
+        "ES 91 2100 0418 4502 0005 1332", "ES91  2100  0418  4502  0005  1332",
+        "ES91\u{A0}2100\u{A0}0418\u{202F}4502\u{2009}0005\u{2011}1332",
+    ] {
+        assert found("(${iban}).", "") == "2:${iban}"
+    }
+    // Numbers and words that follow are not taken in, and do not hide it.
+    let iban = "ES91 2100 0418 4502 0005 1332"
+    assert found("${iban} 2026 thanks", "") == "2:${iban}"
+    assert found("${iban}\n12", "") == "2:${iban}"
+    assert found("x%3D${iban}", "") == "2:${iban}"
+}
+
+test "card forms" {
+    for card in ["4111-1111-1111-1111", "3782 822463 10005", "4222222222222", "4111 - 1111 - 1111 - 1111", "4111\u{A0}1111\u{A0}1111\u{A0}1111"] {
+        assert found("card ${card}.", "") == "3:${card}"
+    }
+    // A code or a date after the number, or a number before it, does not hide it.
+    let card = "4111 1111 1111 1111"
+    assert found("${card} 123", "") == "3:${card}"
+    assert found("${card} 12/27", "") == "3:${card}"
+    assert found("no 7, ${card}", "") == "3:${card}"
+    assert found("x%3D${card}", "") == "3:${card}"
+    // Too short and too long.
+    assert found("411111111111", "") == ""
+    assert found("41111111111111111111", "") == ""
+}
+
+test "id forms" {
+    for id in ["12345678z", "12345678-Z", "12345678 Z", "12.345.678-Z", "X-1234567-L", "x1234567l", "Y1234567X", "Z1234567R"] {
+        assert found("id: ${id}.", "") == "6:${id}"
+    }
+    assert found("a12345678Z 12345678Zx 144051401359 440514013590", "") == ""
+}
+
+test "vat of every member state" {
+    for vat in [
+        "ATU12345678", "BE0123456789", "BE1123456789", "BG123456789", "BG1234567890", "CY12345678L",
+        "CZ12345678", "CZ123456789", "CZ1234567890", "DE123456789", "DK12345678", "EE123456789",
+        "EL123456789", "ESB12345678", "ESB1234567J", "ES12345678Z", "FI12345678", "FR12123456789",
+        "FRXX123456789", "HR12345678901", "HU12345678", "IE1234567T", "IE1234567WI", "IE1A23456T",
+        "IE1+23456T", "IE1*23456T", "IT12345678901", "LT123456789", "LT123456789012", "LU12345678",
+        "LV12345678901", "MT12345678", "NL123456789B01", "PL1234567890", "PT123456789", "RO12",
+        "RO1234567890", "SE123456789012", "SI12345678", "SK1234567890",
+    ] {
+        assert found("VAT ${vat}.", "") == "5:${vat}"
+    }
+    assert found("ATX12345678 BE2123456789 FRIO123456789 RO1 RO12345678901 DE1234567890", "") == ""
+}
+
+test "vat as written" {
+    for vat in ["DE 123 456 789", "PL 123-456-32-18", "ES B12345678", "DK 12 34 56 78", "NL123456789.B.01", "de123456789"] {
+        assert found("(${vat})", "") == "5:${vat}"
+    }
+    // A lower-case prefix apart from the number is an ordinary word.
+    assert found("ro 12, de 123456789", "") == ""
+}
+
+@timeout(ms: 60000)
+test "the largest text is scanned once" {
+    for part in ["1", "1 ", "1-", "1.", "a", "AB12 ", "DE ", "DE1 ", " ", "x1 "] {
+        let text = part.repeat(1048576 / part.len())
+        assert detect(text, "").len() <= text.len()
+    }
+}

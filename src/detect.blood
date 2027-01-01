@@ -10,6 +10,7 @@ pub fn detect(text: str, words: str) -> Vec<Span> {
     let out = Vec.new<Span>()
     email_spans(text, mut out)
     key_spans(text, mut out)
+    checked_spans(text, mut out)
     join_overlaps(mut out)
 }
 
