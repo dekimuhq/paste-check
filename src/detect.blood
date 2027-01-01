@@ -20,6 +20,9 @@ pub fn detect(text: str, words: str) -> Vec<Span> {
         let span = out[k]
         out[k] = Span { start: copy.starts[span.start], end: copy.ends[span.end - 1], kind: span.kind }
     }
+    // Again on the original, where %40 is not yet an "@": in "a%40b@c.com" the copy
+    // finds only "b@c.com". resolve joins the two.
+    email_spans(text, mut out)
     resolve(mut out)
     out
 }
@@ -85,7 +88,7 @@ fn local_start(text: str, at: u64, end: u64) -> u64 {
         let width = word_char_before(text, i)
         if width > 0 {
             i = i - width
-        } else if is_local_mark(text.byte(i - 1)) {
+        } else if is_local_mark(text.byte(i - 1)) || starts_encoded_sign(text, i - 1) {
             i = i - 1
         } else {
             break
@@ -106,6 +109,11 @@ fn last_closing_brace(text: str, from: u64, to: u64) -> u64 {
         if text.byte(k) == '}' { last = k }
     }
     last
+}
+
+// The backslash of \u0040 or \u002B, as written inside an address.
+fn starts_encoded_sign(text: str, i: u64) -> bool {
+    text.byte(i) == '\\' && encoded_sign(text, i).1 > 0
 }
 
 // In `to='a@b.es'` the quote before the address is inside the run of local
@@ -185,7 +193,7 @@ fn has_at(text: str, i: u64, part: str) -> bool {
 fn key_spans(text: str, gaps: Vec<bool>, mut out: Vec<Span>) {
     let i: u64 = 0
     while i < text.len() {
-        let end = std.num.max(token_key_end(text, gaps, i), pem_end(text, i))
+        let end = token_key_end(text, gaps, i)
         if end > i {
             out.push(Span { start: i, end, kind: 7 })
             i = end
@@ -193,7 +201,22 @@ fn key_spans(text: str, gaps: Vec<bool>, mut out: Vec<Span>) {
             i = i + 1
         }
     }
+    pem_spans(text, mut out)
     jwt_spans(text, gaps, mut out)
+}
+
+// On its own pass: a block glued to a prefixed key starts inside that key.
+fn pem_spans(text: str, mut out: Vec<Span>) {
+    let i: u64 = 0
+    while i < text.len() {
+        let end = pem_end(text, i)
+        if end > i {
+            out.push(Span { start: i, end, kind: 7 })
+            i = end
+        } else {
+            i = i + 1
+        }
+    }
 }
 
 // End of a prefixed key starting at `i`, or `i` if there is none. The prefix must
@@ -453,4 +476,18 @@ test "escapes end a token" {
         assert found("x${before}${key}", "") == "7:${key}"
         assert found("x${before}600 123 456", "") == "4:600 123 456"
     }
+}
+
+test "encoded signs inside an address" {
+    for address in ["user%40corp@gateway.example.com", "john.smith%40x@example.org", r#"a\u0040b@c.com"#] {
+        assert found("to: ${address}, ok", "") == "1:${address}"
+    }
+}
+
+test "a private key glued to a prefixed key" {
+    let edge = "-".repeat(5)
+    let label = "RSA PRIVATE ${"KEY"}"
+    let pem = "${edge}BEGIN ${label}${edge}\nMIIB\n${edge}END ${label}${edge}"
+    let head = "wh${"sec"}_abcdefghijklmnop"
+    assert found("${head}${pem} ok", "") == "7:${head}${pem}"
 }

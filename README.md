@@ -25,7 +25,8 @@ by itself make anything compliant with data protection law.
 - Names and street addresses, unless you list them
 - Other forms of a listed word, such as a Polish case ending or a nickname
 - A listed word typed without its accents, or hyphenated across two lines
-- Numbers in one piece with no label, such as a phone number without spaces, dots, `+` or `00`
+- Phone numbers in one piece with no label, without spaces, dots, `+` or `00`; a labelled number
+  must come right after the label
 - Values whose spaces are written as `&nbsp;` or `%20` in source text
 - VAT numbers without the country prefix, except Spanish CIF and Polish NIP
 - Values glued to letters, such as `1332EUR`
