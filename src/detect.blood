@@ -5,29 +5,15 @@ namespace paste_check
 @derive(Copy)
 pub struct Span { start: u64, end: u64, kind: u32 }
 
-// Spans come back sorted and not overlapping. `words` is not read yet.
+// Spans come back sorted and not overlapping. `words` has one word per line.
 pub fn detect(text: str, words: str) -> Vec<Span> {
     let out = Vec.new<Span>()
     email_spans(text, mut out)
     key_spans(text, mut out)
     checked_spans(text, mut out)
-    join_overlaps(mut out)
-}
-
-// Where two spans overlap, the result covers both, so no half is left readable.
-fn join_overlaps(mut spans: Vec<Span>) -> Vec<Span> {
-    spans.sort_by { (a: Span, b: Span) -> Ordering =>
-        if a.start == b.start { b.end.cmp(a.end) } else { a.start.cmp(b.start) }
-    }
-    let out = Vec.new<Span>()
-    for span in spans {
-        let n = out.len()
-        if n > 0 && span.start < out[n - 1].end {
-            out[n - 1].end = std.num.max(out[n - 1].end, span.end)
-        } else {
-            out.push(span)
-        }
-    }
+    phone_spans(text, mut out)
+    word_spans(text, words, mut out)
+    resolve(mut out)
     out
 }
 

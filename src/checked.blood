@@ -491,7 +491,8 @@ test "iban and card split by a tab, a line break or full stops" {
     }
     // A blank line ends the value.
     assert found("4111 1111\n\n1111 1111", "") == ""
-    assert found("ES91 2100 0418\n\n4502 0005 1332", "") == ""
+    // The second half alone has the shape of a phone number.
+    assert found("ES91 2100 0418\n\n4502 0005 1332", "") == "4:4502 0005 1332"
 }
 
 test "dates and amounts are not cards" {

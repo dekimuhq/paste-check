@@ -1,0 +1,364 @@
+namespace paste_check
+
+// Phone numbers, of at most 15 digits each. `out` holds the spans found so far: a
+// number without a plus does not start inside one, so that a code or a year
+// after a card or an IBAN stays readable. A "card" whose first group is shorter
+// than a card's may be two phone numbers, so it does not stop them.
+pub fn phone_spans(text: str, mut out: Vec<Span>) {
+    let inside = Vec.filled(text.len(), false)
+    for span in out {
+        if span.kind == 3 && !four_digits_at(text, span.start) { continue }
+        for k in span.start + 1..span.end { inside[k] = true }
+    }
+    let i: u64 = 0
+    while i < text.len() {
+        let c = text.byte(i)
+        if c == '+' {
+            let end = phone_end(text, i, plus_digits(text, i + 1), true)
+            if end > i { out.push(Span { start: i, end, kind: 4 }) }
+        } else if is_digit(c) && starts_word(text, i) {
+            let date = date_end(text, i)
+            if date > i {
+                i = date
+                continue
+            }
+            if !inside[i] {
+                let end = phone_end(text, i, i, false)
+                if end > i { out.push(Span { start: i, end, kind: 4 }) }
+            }
+        }
+        i = i + 1
+    }
+}
+
+fn four_digits_at(text: str, i: u64) -> bool {
+    for k in i..i + 4 {
+        if !is_digit(byte_or_zero(text, k)) { return false }
+    }
+    true
+}
+
+// Where the digits begin after a plus: "+34", "+ 34" or "+(34)".
+fn plus_digits(text: str, i: u64) -> u64 {
+    let at = i + separator(text, i)
+    if byte_or_zero(text, at) == '(' { at + 1 } else { at }
+}
+
+// End of the number that starts at `start` with its first digit at `from`;
+// `start` if these digit groups are not a phone number.
+fn phone_end(text: str, start: u64, from: u64, plus: bool) -> u64 {
+    let p = from
+    let end = start
+    let digits: u64 = 0
+    let groups: u64 = 0
+    // Groups such as 1 234 567, which before a decimal part make an amount.
+    let thousands = true
+    while is_digit(byte_or_zero(text, p)) {
+        if groups > 0 && date_end(text, p) > p { break }
+        let q = p
+        while q - p <= 15 && is_digit(byte_or_zero(text, q)) { q = q + 1 }
+        let size = q - p
+        if digits + size > 15 { break }
+        thousands = thousands && (if groups == 0 { size <= 3 } else { size == 3 })
+        digits = digits + size
+        groups = groups + 1
+        end = q
+        p = phone_gap(text, q, plus)
+    }
+    let enough = if plus { digits >= 8 } else { digits >= 9 && groups >= 2 }
+    if !enough || (!plus && thousands && decimal_follows(text, end)) { return start }
+    end
+}
+
+// Where the next group starts: after one space or hyphen, which may come with a
+// bracket. After a plus, a full stop or a slash may stand there too.
+fn phone_gap(text: str, i: u64, plus: bool) -> u64 {
+    let at = i + phone_mark(text, i, plus)
+    let c = byte_or_zero(text, at)
+    if c == '(' || c == ')' { at + 1 + phone_mark(text, at + 1, plus) } else { at }
+}
+
+fn phone_mark(text: str, i: u64, plus: bool) -> u64 {
+    let c = byte_or_zero(text, i)
+    if plus && (c == '.' || c == '/') { 1 } else { separator(text, i) }
+}
+
+// Whether a comma or a full stop with one or two decimals follows.
+fn decimal_follows(text: str, i: u64) -> bool {
+    let c = byte_or_zero(text, i)
+    (c == ',' || c == '.') && is_digit(byte_or_zero(text, i + 1))
+        && (!is_digit(byte_or_zero(text, i + 2)) || !is_digit(byte_or_zero(text, i + 3)))
+}
+
+// A text in lower case with every run of blanks as one space. For each byte of
+// it, `starts` and `ends` give the bytes of the original it came from.
+struct Folded { text: str, starts: Vec<u64>, ends: Vec<u64> }
+
+fn fold(text: str) -> Folded {
+    let out: str = ""
+    let starts = Vec.new<u64>()
+    let ends = Vec.new<u64>()
+    let i: u64 = 0
+    let blank = false
+    while i < text.len() {
+        let next = std.text.decode_char(text, i)
+        let c: u32 = next.c
+        let after = i + next.len
+        // Tab, line breaks, space, no-break, figure, thin and narrow spaces.
+        let is_blank = c == 9 || c == 10 || c == 13 || c == 32 || c == 160 || c == 8199 || c == 8201 || c == 8239
+        if is_blank && blank {
+            ends[ends.len() - 1] = after
+        } else {
+            let before = out.len()
+            if is_blank {
+                out.push_byte(32)
+            } else {
+                let lowered: u32 = std.text.lower_char(next.c)
+                // Both forms of the Greek sigma match each other.
+                out.push_scalar(if lowered == 962 { 963 } else { lowered })
+            }
+            for _ in before..out.len() {
+                starts.push(i)
+                ends.push(after)
+            }
+        }
+        blank = is_blank
+        i = after
+    }
+    Folded { text: out, starts, ends }
+}
+
+// The listed words as one automaton (Aho-Corasick), so that the text is read
+// once however long the list is. Node 0 is the root.
+struct Words {
+    next: Map<u64, u64>,   // node * 256 + byte to node
+    back: Vec<u64>,        // longest proper suffix that is also a node
+    entry: Vec<u64>,       // length of the word ending at the node, or 0
+    shorter: Vec<u64>,     // nearest suffix node that ends a word, or 0
+}
+
+fn build(words: str) -> Words {
+    let next = Map.new<u64, u64>()
+    let entry: Vec<u64> = Vec.filled(1, 0)
+    let from: Vec<u64> = Vec.filled(1, 0)   // parent of each node
+    let via: Vec<u64> = Vec.filled(1, 0)    // byte leading to each node
+    let levels = Vec.new<Vec<u64>>()        // nodes by depth
+    let at: u64 = 0
+    while at < words.len() {
+        let stop = at
+        while stop < words.len() && words.byte(stop) != '\n' { stop = stop + 1 }
+        let word = fold(words[at..stop]).text
+        at = stop + 1
+        // Folding leaves at most one blank at each end.
+        let first: u64 = if word.len() > 0 && word.byte(0) == ' ' { 1 } else { 0 }
+        let last = if word.len() > first && word.byte(word.len() - 1) == ' ' { word.len() - 1 } else { word.len() }
+        let node: u64 = 0
+        for k in first..last {
+            let key = node * 256 + word.byte(k).to_u64()
+            let child = next.get_cloned(key) ?? 0
+            if child == 0 {
+                child = entry.len()
+                next.insert(key, child)
+                entry.push(0)
+                from.push(node)
+                via.push(word.byte(k).to_u64())
+                if levels.len() == k - first { levels.push(Vec.new<u64>()) }
+                levels[k - first].push(child)
+            }
+            node = child
+        }
+        if node > 0 { entry[node] = last - first }
+    }
+
+    // Suffix links, shallow nodes first.
+    let back: Vec<u64> = Vec.filled(entry.len(), 0)
+    let shorter: Vec<u64> = Vec.filled(entry.len(), 0)
+    for level in levels {
+        for node in level {
+            if from[node] == 0 { continue }
+            let link = step(next, back, back[from[node]], via[node])
+            back[node] = link
+            shorter[node] = if entry[link] > 0 { link } else { shorter[link] }
+        }
+    }
+    Words { next, back, entry, shorter }
+}
+
+// The node reached from `node` on `byte`.
+fn step(next: Map<u64, u64>, back: Vec<u64>, node: u64, byte: u64) -> u64 {
+    let at = node
+    while true {
+        let child = next.get_cloned(at * 256 + byte) ?? 0
+        if child > 0 { return child }
+        if at == 0 { break }
+        at = back[at]
+    }
+    0
+}
+
+// Listed words (one per line) that stand as whole words, in any letter case.
+pub fn word_spans(text: str, words: str, mut out: Vec<Span>) {
+    let list = build(words)
+    if list.entry.len() == 1 { return }
+    let folded = fold(text)
+    let node: u64 = 0
+    for i in 0..folded.text.len() {
+        node = step(list.next, list.back, node, folded.text.byte(i).to_u64())
+        let found = if list.entry[node] > 0 { node } else { list.shorter[node] }
+        if found == 0 { continue }
+        let end = folded.ends[i]
+        if word_char_before(text, end) > 0 && word_char_at(text, end) > 0 { continue }
+        // The longest word with a free start covers the shorter ones.
+        while found > 0 {
+            let start = folded.starts[i + 1 - list.entry[found]]
+            if word_char_at(text, start) == 0 || starts_word(text, start) {
+                out.push(Span { start, end, kind: 8 })
+                break
+            }
+            found = list.shorter[found]
+        }
+    }
+}
+
+// Sorts the spans and joins those that overlap into one that covers them all, so
+// that no part of a value stays readable. The longest member gives the kind.
+pub fn resolve(mut spans: Vec<Span>) {
+    spans.sort_by { (a: Span, b: Span) -> Ordering => a.start.cmp(b.start) }
+    let kept: u64 = 0
+    let longest: u64 = 0   // length of the longest member of the last kept span
+    for i in 0..spans.len() {
+        let span = spans[i]
+        let size = span.end - span.start
+        if kept > 0 && span.start < spans[kept - 1].end {
+            spans[kept - 1].end = std.num.max(spans[kept - 1].end, span.end)
+            if size > longest || (size == longest && rank(span.kind) < rank(spans[kept - 1].kind)) {
+                spans[kept - 1].kind = span.kind
+                longest = size
+            }
+        } else {
+            spans[kept] = span
+            longest = size
+            kept = kept + 1
+        }
+    }
+    spans.truncate(kept)
+}
+
+// Which kind wins between members of equal length; the lowest does.
+fn rank(kind: u32) -> u64 {
+    // IBAN, key, email, card, id, VAT, phone, word.
+    let order: [u32; 8] = [2, 7, 1, 3, 6, 5, 4, 8]
+    for k in 0..8 {
+        if order[k] == kind { return k }
+    }
+    8
+}
+
+test "phone" {
+    assert found("+34 600 123 456", "") == "4:+34 600 123 456"
+    assert found("call 600 123 456 or +48 22 123 45 67.", "") == "4:600 123 456|4:+48 22 123 45 67"
+    assert found("01/01/2027 2027-01-01 invoice 2027000123 total 1.234.567,89", "") == ""
+}
+
+test "phone forms" {
+    for phone in [
+        "+34600123456", "+34-600-123-456", "+44 (0) 20 7946 0958", "+1 (555) 123-4567", "+34.600.123.456",
+        "+49 30/1234567", "+34\u{A0}600\u{A0}123\u{A0}456", "+123456789012345", "+ 34 600 123 456",
+        "600-123-456", "91 123 45 67", "600 123 456", "612 12 12 2012",
+    ] {
+        assert found("tel: ${phone}.", "") == "4:${phone}"
+    }
+    // A bracket before the first digit may stay; every digit is covered.
+    assert found("(555) 123-4567", "") == "4:555) 123-4567"
+    assert found("+34 600 123 456ext", "") == "4:+34 600 123 456"
+}
+
+test "not phones" {
+    // Too short, one group only, too long, or glued to a word.
+    assert found("+1234567, 600123456, 12 34 56 78, +1234567890123456, A600 123 45", "") == ""
+    assert found("2027-01-01 12:30, 01-01-2027 - 31-01-2027, 1.1.2027 10 20", "") == ""
+    assert found("1 234 567 890,50 EUR and 123 456 789.5", "") == ""
+}
+
+test "phones beside dates and other numbers" {
+    assert found("2027-01-01 600 123 456", "") == "4:600 123 456"
+    assert found("600 123 456 2027-01-01", "") == "4:600 123 456"
+    assert found("+34 600 123 456 31.01.2027", "") == "4:+34 600 123 456"
+    // Each number has at most 15 digits; a longer run is covered by several,
+    // so that no half of it stays readable.
+    let two = "601 123 456 700 123 456"
+    assert found(two, "") == "4:${two}"
+    // The first five groups of this one pass the card check.
+    let lucky = "600 123 456 700 123 456"
+    assert found(lucky, "") == "3:${lucky}"
+    assert found("+34 600 123 456 +34 700 123 456", "") == "4:+34 600 123 456|4:+34 700 123 456"
+}
+
+test "words" {
+    assert found("Acme and ACME, not Acmecorp", "acme") == "8:Acme|8:ACME"
+    assert found("ŁUKASZ Peña", "łukasz\npeña") == "8:ŁUKASZ|8:Peña"
+    assert found("Marta, Martą", "Marta") == "8:Marta"
+    assert found("text", "\n  \n") == ""
+}
+
+test "word forms" {
+    // Lists pasted from Windows, entries of several words, and text wrapped or spaced unevenly.
+    let words = "  Jan Kowalski \r\nO'Brien\r\n@acme\r\nC++\r\nΝΊΚΟΣ\r\n"
+    assert found("jan  kowalski, JAN\nKOWALSKI, Jan\u{A0}Kowalski", words)
+        == "8:jan  kowalski|8:JAN\nKOWALSKI|8:Jan\u{A0}Kowalski"
+    assert found("o'brien at x@acme C++. νίκος", words) == "8:o'brien|8:@acme|8:C++|8:νίκος"
+    // Letters that change length in lower case keep the offsets right.
+    assert found("İİ Ⱥ acme Ⱥ", "acme\nⱥ") == "8:Ⱥ|8:acme|8:Ⱥ"
+    // Whole words only, also when a longer entry ends in a shorter one.
+    assert found("xKowalski Kowalskiego 1Kowalski", "kowalski") == ""
+    assert found("ajan kowalski", "jan kowalski\nkowalski") == "8:kowalski"
+    assert found("acme_2027 \\nacme", "acme") == "8:acme|8:acme"
+}
+
+test "overlap" {
+    assert found("acme@acme.com", "acme") == "1:acme@acme.com"
+    assert found("ES91 2100 0418 4502 0005 1332", "2100") == "2:ES91 2100 0418 4502 0005 1332"
+}
+
+test "overlap covers the union" {
+    // Neither part is left readable, and the longest member names the result.
+    assert found("Jan a@b.es", "jan a") == "1:Jan a@b.es"
+    assert found("Jan Kowalski a@b.es", "jan kowalski a") == "8:Jan Kowalski a@b.es"
+    // Equal lengths: IBAN, key, email, card, id, VAT, phone, word.
+    let spans = Vec.new<Span>()
+    let order: [u32; 8] = [2, 7, 1, 3, 6, 5, 4, 8]
+    for i in 0..7 {
+        spans.clear()
+        spans.push(Span { start: 0, end: 4, kind: order[i + 1] })
+        spans.push(Span { start: 2, end: 6, kind: order[i] })
+        resolve(mut spans)
+        assert spans.len() == 1
+        assert spans[0].start == 0 && spans[0].end == 6 && spans[0].kind == order[i]
+    }
+    // Spans that only touch stay apart.
+    spans.clear()
+    spans.push(Span { start: 4, end: 6, kind: 8 })
+    spans.push(Span { start: 0, end: 4, kind: 1 })
+    resolve(mut spans)
+    assert spans.len() == 2
+}
+
+@timeout(ms: 60000)
+test "large texts and long word lists are scanned once" {
+    for part in ["+", "+1 ", "1(", "1) ", "1-1-", "+1/", "12 12 "] {
+        let text = part.repeat(1048576 / part.len())
+        assert detect(text, "").len() <= text.len()
+    }
+    let list: str = ""
+    for i in 0..20000 {
+        list.push("name${i}\n")
+    }
+    // A long entry that nearly matches everywhere, and entries nested in each other.
+    list.push("${"- ".repeat(5000)}x\n")
+    for n in 1..200 {
+        list.push("${"a".repeat(n)}\n")
+    }
+    assert detect("- ".repeat(524288), list).len() == 0
+    assert detect("a".repeat(1048576), list).len() == 0
+    assert detect("name7 ".repeat(174762), list).len() == 174762
+}
