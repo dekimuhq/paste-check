@@ -22,9 +22,10 @@ execFileSync(
 // One script, because loading a second file would need a connection. The
 // modules share its scope: their imports are dropped and nothing is exported.
 const inline = (path) => read(path).replace(/^import .*\n/gm, '').replace(/^export /gm, '');
-const wasm = readFileSync(new URL('build/find.wasm', import.meta.url)).toString('base64');
+// Hex, not base64: random base64 looks like access keys to secret scanners.
+const wasm = readFileSync(new URL('build/find.wasm', import.meta.url)).toString('hex');
 write('dist/app.js', [
-  `const WASM_BASE64 = '${wasm}';\n`,
+  `const WASM_HEX = '${wasm}';\n`,
   ...['web/engine.mjs', 'web/mask.mjs', 'web/strings.mjs', 'web/app.mjs'].map(inline),
 ].join('\n'));
 write('dist/style.css', read('web/style.css'));

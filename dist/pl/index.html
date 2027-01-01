@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Sprawdź, zanim wkleisz</title>
+<meta name="description" content="Pomaga usunąć dane osobowe i sekrety, zanim wkleisz tekst do czatu z AI lub do zgłoszenia w pomocy technicznej. Dla firm i freelancerów.">
+<link rel="canonical" href="https://check.dekimu.com/pl/">
+<link rel="alternate" hreflang="en" href="https://check.dekimu.com/">
+<link rel="alternate" hreflang="es" href="https://check.dekimu.com/es/">
+<link rel="alternate" hreflang="pl" href="https://check.dekimu.com/pl/">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<main>
+  <h1>Sprawdź, zanim wkleisz</h1>
+  <p class="intro">Pomaga usunąć dane osobowe i sekrety, zanim wkleisz tekst do czatu z AI lub do zgłoszenia w pomocy technicznej. Dla firm i freelancerów.</p>
+  <noscript><p class="error">Ta strona wymaga JavaScriptu. Wszystko dzieje się w Twojej przeglądarce.</p></noscript>
+  <div class="panes">
+    <section class="pane">
+      <label class="head" for="input">Twój tekst</label>
+      <textarea id="input" class="box" placeholder="Wklej tutaj tekst" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
+    </section>
+    <section class="pane" aria-labelledby="output-label">
+      <div class="head">
+        <h2 id="output-label">Zamaskowana kopia</h2>
+        <span id="copy-status" role="status"></span>
+        <button id="copy" type="button" disabled>Kopiuj</button>
+      </div>
+      <div id="output" class="box" translate="no" role="group" aria-labelledby="output-label" aria-describedby="output-help"></div>
+    </section>
+  </div>
+  <p id="output-help" class="quiet">Wybierz zamaskowany element, aby zobaczyć oryginał. Wybierz go ponownie, aby go ukryć.</p>
+  <label class="head" for="words">Ukryj też te słowa</label>
+  <textarea id="words" rows="2" placeholder="Po jednym w wierszu lub po przecinku, na przykład klient lub osoba" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
+  <p id="error" class="error" role="alert"></p>
+  <p id="summary" role="status"></p>
+  <p class="limit">Imiona, nazwiska i nazwy są ukrywane tylko wtedy, gdy są na Twojej liście. Inne formy, np. odmienione przez przypadki, też trzeba dopisać. Narzędzie może coś przeoczyć: przeczytaj wynik, zanim go wyślesz. <span class="quiet">Samo nie znajduje imion, nazwisk ani adresów pocztowych. Numery zapisane bez spacji lub bez znaku + mogą zostać pominięte.</span></p>
+  <p class="local">Ta strona nigdzie nie wysyła Twojego tekstu.</p>
+  <details>
+    <summary>Jak to sprawdzić</summary>
+    <ul><li>Otwórz tę stronę, odłącz internet, a potem wklej i skopiuj tekst. Nadal działa.</li><li>Możesz też otworzyć narzędzia deweloperskie przeglądarki, przejść do karty Sieć i wkleić tekst. Nie jest wysyłane żadne żądanie.</li><li>Rozszerzenia przeglądarki i programy do obsługi schowka mogą odczytać to, co wklejasz na dowolnej stronie, także na tej.</li></ul>
+  </details>
+  <p class="quiet">Stworzone przez Dekimu · dokumenty o prywatności dla Twojej strony: <a href="https://miniterms.com">miniterms</a></p>
+</main>
+<footer>
+  <a href="https://dekimu.com/legal">Informacje prawne</a>
+  <nav aria-label="Język"><a href="/" hreflang="en" lang="en">EN</a><a href="/es/" hreflang="es" lang="es">ES</a><a href="/pl/" hreflang="pl" lang="pl" aria-current="page">PL</a></nav>
+</footer>
+</body>
+</html>

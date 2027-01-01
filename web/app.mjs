@@ -3,7 +3,7 @@
 import { createEngine } from './engine.mjs';
 import { mask } from './mask.mjs';
 import { STRINGS } from './strings.mjs';
-import { WASM_BASE64 } from './wasm.mjs';
+import { WASM_HEX } from './wasm.mjs';
 
 const LIMIT = 1048576; // bytes of UTF-8
 const SLOW = 100000; // longer texts are checked after typing pauses
@@ -96,7 +96,7 @@ function toggle(item) {
 
 function check() {
   try {
-    engine ??= createEngine(Uint8Array.from(atob(WASM_BASE64), (c) => c.charCodeAt(0)));
+    engine ??= createEngine(Uint8Array.from(WASM_HEX.match(/../g), (byte) => parseInt(byte, 16)));
     const normalized = input.value.normalize('NFC');
     // Each line as written, so that "Acme, Inc." matches, and also its parts.
     const list = `${words.value}\n${words.value.replace(/[,;]/g, '\n')}`;
