@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 const PAGES = ['/', '/es/', '/pl/'];
-const CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+const CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 // Opens a page and collects console errors.
 async function open(page, path = '/') {

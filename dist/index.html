@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <title>Check before you paste</title>
 <meta name="description" content="Helps you remove personal details and secrets before you paste text into an AI chat or a support ticket. For businesses and freelancers.">
 <link rel="canonical" href="https://check.dekimu.com/">
@@ -13,50 +14,72 @@
 <link rel="preload" href="/fonts/montserrat-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/montserrat-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/montserrat-900.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/jetbrains-mono-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
-<div class="topline"></div>
-<header><div class="bar"><a class="brand" href="https://dekimu.com"><svg viewBox="0 0 120 120" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="44" stroke-opacity="0.14" stroke-width="3"/><circle cx="60" cy="60" r="28" stroke-opacity="0.35" stroke-width="5"/></g><circle cx="60" cy="60" r="13" fill="#3d8ef8"/></svg>Dekimu</a></div></header>
-<main>
-  <h1>Check before you paste</h1>
-  <p class="intro">Helps you remove personal details and secrets before you paste text into an AI chat or a support ticket. For businesses and freelancers.</p>
-  <noscript><p class="error">This page needs JavaScript. The work is done in your browser.</p></noscript>
-  <div class="panes">
-    <section class="pane">
-      <label class="head" for="input">Your text</label>
-      <textarea id="input" class="box" placeholder="Paste your text here" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
-    </section>
-    <section class="pane" aria-labelledby="output-label">
-      <div class="head">
-        <h2 id="output-label">Masked copy</h2>
-        <span id="copy-status" role="status"></span>
-        <button id="copy" type="button" disabled>Copy</button>
-      </div>
-      <div id="output" class="box" translate="no" role="group" aria-labelledby="output-label" aria-describedby="output-help"></div>
-    </section>
+<div class="topline" aria-hidden="true"></div>
+<nav class="sitenav">
+  <div class="bar">
+    <a class="brand" href="/"><svg viewBox="0 0 120 120" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="44" stroke-opacity="0.14" stroke-width="1.5"/><circle cx="60" cy="60" r="28" stroke-opacity="0.35" stroke-width="2.5"/></g><circle class="dot" cx="60" cy="60" r="13"/></svg><span>Dekimu Check</span></a>
+    <div class="actions">
+      <a class="link" href="#how">How to check</a>
+      <a class="link" href="https://github.com/dekimuhq/paste-check">Source ↗</a>
+      <button id="theme" type="button" aria-label="Toggle theme"><span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg></span></button>
+    </div>
   </div>
-  <p id="output-help" class="quiet">Select a masked item to show the original. Select it again to mask it.</p>
-  <label class="head" for="words">Also hide these words</label>
-  <textarea id="words" rows="2" placeholder="One per line or separated by commas, for example a client or a person" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
-  <p id="error" class="error" role="alert"></p>
-  <p id="summary" role="status"></p>
-  <p class="limit">Names are only hidden if you list them, and other forms of a name must be listed too. It can miss things: read the result before you send it. <span class="quiet">It does not find names or street addresses by itself. Numbers written without spaces or a + may be missed.</span></p>
-  <p class="local">This page does not send your text anywhere.</p>
-  <details>
-    <summary>How to check</summary>
-    <ul><li>Load this page, disconnect from the internet, then paste and copy. It still works.</li><li>Or open your browser’s developer tools, go to the Network tab and paste. No request is made.</li><li>Browser extensions and clipboard tools can read what you paste on any page, including this one.</li></ul>
-  </details>
-  <p class="quiet">Made by Dekimu · privacy pages for your site: <a href="https://miniterms.com">miniterms</a></p>
+</nav>
+<main>
+  <header class="hero">
+    <div class="wrap">
+      <p class="eyebrow">Experimental · Privacy</p>
+      <h1>Check before <span>you paste</span></h1>
+      <p class="lead">Helps you remove personal details and secrets before you paste text into an AI chat or a support ticket. For businesses and freelancers.</p>
+      <noscript><p class="error">This page needs JavaScript. The work is done in your browser.</p></noscript>
+      <div class="panes">
+        <section class="pane">
+          <label class="head" for="input">Your text</label>
+          <textarea id="input" class="box" placeholder="Paste your text here" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
+          <label class="head" for="words">Also hide these words</label>
+          <textarea id="words" rows="2" placeholder="One per line or separated by commas, for example a client or a person" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" translate="no" data-gramm="false"></textarea>
+        </section>
+        <section class="pane" aria-labelledby="output-label">
+          <div class="head">
+            <h2 id="output-label">Masked copy</h2>
+            <span id="copy-status" role="status"></span>
+            <button id="copy" class="btn" type="button" disabled>Copy</button>
+          </div>
+          <div id="output" class="box" translate="no" role="group" aria-labelledby="output-label" aria-describedby="output-help"></div>
+          <p id="summary" role="status"></p>
+          <p id="error" class="error" role="alert"></p>
+          <p id="output-help" class="hint">Select a masked item to show the original. Select it again to mask it.</p>
+        </section>
+      </div>
+      <p class="limit">Names are only hidden if you list them, and other forms of a name must be listed too. It can miss things: read the result before you send it. It does not find names or street addresses by itself. Numbers written without spaces or a + may be missed.</p>
+      <p class="local">This page does not send your text anywhere.</p>
+      <ul class="facts"><li>No account</li><li>Works offline</li><li>Open source · Apache-2.0</li></ul>
+    </div>
+  </header>
+  <section id="how" class="section wrap">
+    <h2>How to check</h2>
+    <ul class="rows"><li>Load this page, disconnect from the internet, then paste and copy. It still works.</li><li>Or open your browser’s developer tools, go to the Network tab and paste. No request is made.</li><li>Browser extensions and clipboard tools can read what you paste on any page, including this one.</li></ul>
+    <p class="hint">Made by Dekimu · privacy pages for your site: <a href="https://miniterms.com">miniterms</a></p>
+  </section>
 </main>
 <footer>
-  <span class="brand"><svg viewBox="0 0 120 120" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="44" stroke-opacity="0.14" stroke-width="3"/><circle cx="60" cy="60" r="28" stroke-opacity="0.35" stroke-width="5"/></g><circle cx="60" cy="60" r="13" fill="#3d8ef8"/></svg>© 2027 Dekimu</span>
-  <a href="https://dekimu.com/legal">Legal</a>
-  <details class="lang">
-    <summary aria-label="Language">EN</summary>
-    <nav aria-label="Language"><a href="/" hreflang="en" lang="en" aria-current="page">EN</a><a href="/es/" hreflang="es" lang="es">ES</a><a href="/pl/" hreflang="pl" lang="pl">PL</a></nav>
-  </details>
+  <div class="bar">
+    <span class="brand"><a href="https://dekimu.com" aria-label="Dekimu"><svg viewBox="0 0 120 120" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="60" cy="60" r="44" stroke-opacity="0.14" stroke-width="1.5"/><circle cx="60" cy="60" r="28" stroke-opacity="0.35" stroke-width="2.5"/></g><circle class="dot" cx="60" cy="60" r="13"/></svg></a>© 2027 Dekimu</span>
+    <div class="links">
+      <a href="https://dekimu.com/legal">Legal</a>
+      <a href="https://dekimu.com/security">Security</a>
+      <a href="https://status.dekimu.com">Status</a>
+      <details class="lang">
+        <summary aria-label="Language">EN</summary>
+        <nav aria-label="Language"><a href="/" hreflang="en" lang="en" aria-current="page">EN</a><a href="/es/" hreflang="es" lang="es">ES</a><a href="/pl/" hreflang="pl" lang="pl">PL</a></nav>
+      </details>
+    </div>
+  </div>
 </footer>
 </body>
 </html>

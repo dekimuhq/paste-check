@@ -29,6 +29,7 @@ write('dist/app.js', [
   ...['web/engine.mjs', 'web/mask.mjs', 'web/strings.mjs', 'web/app.mjs'].map(inline),
 ].join('\n'));
 write('dist/style.css', read('web/style.css'));
+write('dist/icon.svg', read('web/icon.svg'));
 cpSync(new URL('web/fonts/', import.meta.url), new URL('dist/fonts/', import.meta.url), { recursive: true });
 
 const escape = (value) => value.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -36,6 +37,7 @@ const page = read('web/page.html');
 for (const [lang, strings] of Object.entries(STRINGS)) {
   const html = {
     howSteps: strings.howSteps.map((step) => `<li>${escape(step)}</li>`).join(''),
+    facts: strings.facts.map((fact) => `<li>${escape(fact)}</li>`).join(''),
     languageLinks: Object.entries(STRINGS).map(([other, { path }]) => (
       `<a href="/${path}" hreflang="${other}" lang="${other}"${other === lang ? ' aria-current="page"' : ''}>${other.toUpperCase()}</a>`
     )).join(''),
