@@ -1,4 +1,4 @@
-/* Replicates verify.dekimu.com: Dekimu Dark Editorial 2 values, copied because this page loads nothing else. */
+/* The dekimu.com Home look: values copied from @dekimuhq/tokens/frame.css, because this page loads nothing else. */
 @font-face { font-family: Montserrat; src: url('/fonts/montserrat-400.woff2') format('woff2'); font-weight: 400 600; font-display: swap; }
 @font-face { font-family: Montserrat; src: url('/fonts/montserrat-700.woff2') format('woff2'); font-weight: 700 800; font-display: swap; }
 @font-face { font-family: Montserrat; src: url('/fonts/montserrat-900.woff2') format('woff2'); font-weight: 900; font-display: swap; }
@@ -6,19 +6,19 @@
 
 :root {
   color-scheme: dark;
-  --bg: #0f1117;
-  --bg-card: #1e2130;
-  --text: #ffffff;
-  --text-2: #ffffffb8;
-  --text-4: #ffffff8f;
-  --border: #ffffff14;
-  --border-soft: #ffffff0a;
-  --material: #0f1117ad;
-  --fill: #ffffff0d;
+  --bg: #07080b;
+  --bg-card: #10131a;
+  --bg-input: #0b0e14;
+  --text: #f4f2ec;
+  --text-2: #f4f2ecbd;
+  --text-4: #f4f2ec91;
+  --border: #f4f2ec1f;
+  --border-soft: #f4f2ec12;
+  --fill: #f4f2ec0d;
   --accent: #3d8ef8;
   --accent-dark: #2b7ae8;
   --accent-text: #3d8ef8;
-  --accent-contrast: #0f1117;
+  --accent-contrast: #07080b;
   --error: #ff8a8a;
   --blood: #dc1f3a; /* the fill of Blood's own logo */
   --font: Montserrat, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -26,21 +26,21 @@
 }
 :root[data-light] {
   color-scheme: light;
-  --bg: #f5f5f7;
+  --bg: #f7f7f5;
   --bg-card: #ffffff;
-  --text: #0f1117;
-  --text-2: #0f1117b3;
-  --text-4: #0f111796;
-  --border: #0f11171a;
-  --border-soft: #0f11170d;
-  --material: #f5f5f7ad;
-  --fill: #0f11170a;
+  --bg-input: #ffffff;
+  --text: #0c0e13;
+  --text-2: #0c0e13c2;
+  --text-4: #0c0e13a3;
+  --border: #0c0e131f;
+  --border-soft: #0c0e1312;
+  --fill: #0c0e130a;
   --accent-text: #086aeb;
   --error: #b3261e;
 }
 
 * { box-sizing: border-box; }
-html { overflow-x: clip; scroll-padding-top: 60px; }
+html { overflow-x: clip; scroll-padding-top: 16px; }
 body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--text); font: 400 16px/1.5 var(--font); }
 h1, h2, p, ul { margin: 0; }
 ul { padding: 0; list-style: none; }
@@ -52,7 +52,7 @@ svg { display: block; }
 
 /* Motion, with the timings of @dekimuhq/tokens and @dekimuhq/shell. */
 :root { --ease-reveal: cubic-bezier(0.22, 0.61, 0.36, 1); --ease-spring: cubic-bezier(0.32, 0.72, 0, 1); }
-body, .pane, textarea, .box, .sitenav { transition: background-color 0.25s, color 0.25s, border-color 0.25s; }
+body, .pane, textarea, .box { transition: background-color 0.25s, color 0.25s, border-color 0.25s; }
 .link, footer a, .lang summary, .lang nav a, .brand { transition: color 0.2s, background-color 0.2s; }
 .btn { transition: transform 0.35s var(--ease-spring), background-color 0.2s, opacity 0.2s; }
 #theme { transition: transform 0.35s var(--ease-spring), color 0.15s; }
@@ -87,8 +87,7 @@ html.lenis, html.lenis body { height: auto; }
 .topline { position: fixed; top: 0; left: 0; right: 0; height: 1.5px; z-index: 40; opacity: 0.45; pointer-events: none;
   background: linear-gradient(90deg, transparent 0%, var(--accent) 40%, var(--accent) 60%, transparent 100%); }
 
-.sitenav { position: sticky; top: 0; z-index: 30; border-bottom: 1px solid var(--border-soft); background: var(--material); backdrop-filter: saturate(180%) blur(20px); }
-.bar { display: flex; align-items: center; justify-content: space-between; max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+.bar { display: flex; align-items: center; justify-content: space-between; max-width: 1240px; margin: 0 auto; padding: 0 20px; }
 .sitenav .bar { height: 60px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase; text-decoration: none; }
 .sitenav .brand { min-height: 44px; font-size: 14px; }
@@ -97,16 +96,16 @@ html.lenis, html.lenis body { height: auto; }
 #theme { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -6px; border: 0; padding: 0; background: none; color: var(--text-4); cursor: pointer; }
 #theme span { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: 8px; }
 
-.wrap { max-width: 1160px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
-.hero { position: relative; padding-top: clamp(32px, 4vw, 56px);
-  background: radial-gradient(ellipse 720px 560px at 88% 18%, color-mix(in srgb, var(--accent) 7%, transparent) 0%, transparent 65%); }
-.eyebrow { color: var(--accent-text); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
-h1 { max-width: 860px; margin: 20px 0; font-size: clamp(2.5rem, 5.6vw, 3.75rem); font-weight: 900; line-height: 1.04; letter-spacing: -0.025em; overflow-wrap: anywhere; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-left: 20px; padding-right: 20px; }
+.hero { padding-top: clamp(40px, 5vw, 56px); }
+.eyebrow { color: var(--accent-text); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.24em; text-transform: uppercase; }
+h1 { max-width: 22ch; margin: 18px 0 22px; font-size: clamp(2.6rem, 5.6vw, 4.6rem); font-weight: 500; line-height: 1.04; letter-spacing: -0.04em; overflow-wrap: anywhere; text-wrap: balance; }
 h1 span { color: var(--accent-text); }
 .lead { max-width: 640px; color: var(--text-2); font-size: 17px; line-height: 1.625; }
 
-.panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 32px; }
-.pane { display: flex; flex-direction: column; padding: 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card); }
+.panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; margin-top: 40px; }
+.pane { display: flex; flex-direction: column; padding: 24px; border: 1px solid var(--border); border-radius: 18px; background: linear-gradient(180deg, var(--bg-card), var(--bg-input));
+  box-shadow: 0 60px 120px -60px color-mix(in srgb, var(--accent) 50%, transparent); }
 .head { display: flex; align-items: center; gap: 12px; min-height: 30px; margin-bottom: 12px; color: var(--accent-text); font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
 label.head[for='words'] { min-height: 0; margin-top: 16px; }
 .head h2 { margin-right: auto; font-size: inherit; letter-spacing: inherit; }
@@ -138,8 +137,8 @@ div.box { flex: 1 1 11rem; overflow: auto; white-space: pre-wrap; overflow-wrap:
 .local { margin-top: 6px; font-size: 13px; font-weight: 700; }
 .facts { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 18px; color: var(--text-4); font: 400 11px var(--mono); }
 
-.section { margin-top: 80px; }
-.section h2 { font-size: clamp(1.9rem, 4vw, 2.5rem); font-weight: 900; line-height: 1.08; letter-spacing: -0.025em; }
+.section { margin-top: 130px; }
+.section h2 { font-size: clamp(2rem, 4.6vw, 4rem); font-weight: 500; line-height: 1.05; letter-spacing: -0.035em; text-wrap: balance; }
 .section .lead { margin-top: 16px; }
 .rows { margin-top: 32px; border-top: 1px solid var(--border); counter-reset: step; }
 .rows li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; padding: 18px 0; border-bottom: 1px solid var(--border); color: var(--text-2); font-size: 13px; line-height: 1.55; counter-increment: step; }
@@ -150,7 +149,7 @@ div.box { flex: 1 1 11rem; overflow: auto; white-space: pre-wrap; overflow-wrap:
 .blood, .named span.blood, h1 span.blood { color: var(--blood); }
 .more { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; font: 400 13px var(--mono); }
 
-footer { margin-top: 80px; border-top: 1px solid var(--border-soft); }
+footer { margin-top: 130px; border-top: 1px solid var(--border-soft); }
 footer .bar { min-height: 56px; gap: 12px; flex-wrap: wrap; }
 footer .brand { gap: 8px; font-size: 11px; }
 footer .brand, footer .brand:hover { color: var(--text); }
@@ -170,9 +169,10 @@ footer a, .lang summary { color: var(--text-4); text-decoration: none; }
 .lang nav [aria-current]::after { content: ''; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
 
 @media (min-width: 640px) {
-  .bar, .wrap { padding-left: 40px; padding-right: 40px; }
   .sitenav .brand { font-size: 15px; }
 }
+@media (min-width: 921px) { .bar, .wrap { padding-left: 32px; padding-right: 32px; } }
+@media (max-width: 760px) { .section, footer { margin-top: 64px; } }
 @media (max-width: 639px) {
   .link:not(.home) { display: none; }
   footer .bar { justify-content: center; padding-top: 16px; padding-bottom: 16px; }
