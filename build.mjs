@@ -49,6 +49,8 @@ for (const [lang, strings] of Object.entries(STRINGS)) {
     if (key === 'code') return lang.toUpperCase();
     if (key in html) return html[key];
     if (typeof strings[key] !== 'string') throw new Error(`no text for ${key} in ${lang}`);
+    // The name is in Blood's red. Only in these, which are never an attribute.
+    if (/^(eyebrow|blood)/.test(key)) return escape(strings[key]).replace(/\bBlood\b/g, '<span class="blood">Blood</span>');
     return escape(strings[key]);
   }));
 }
