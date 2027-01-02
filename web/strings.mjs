@@ -4,7 +4,7 @@
 export const STRINGS = {
   en: {
     path: '',
-    eyebrow: 'Experimental · Built with Blood',
+    eyebrow: 'Experimental · Built with the Blood programming language',
     bloodHead: 'Built with Blood',
     bloodLead: 'The part that finds what to mask is written in Blood, a programming language, and runs in your browser as WebAssembly.',
     bloodPart: 'Finds emails, IBANs, card, phone, VAT and ID numbers, keys and your listed words.',
@@ -63,7 +63,7 @@ export const STRINGS = {
   },
   es: {
     path: 'es/',
-    eyebrow: 'Experimental · Hecho con Blood',
+    eyebrow: 'Experimental · Hecho con el lenguaje de programación Blood',
     bloodHead: 'Hecho con Blood',
     bloodLead: 'La parte que encuentra lo que hay que ocultar está escrita en Blood, un lenguaje de programación, y se ejecuta en tu navegador como WebAssembly.',
     bloodPart: 'Encuentra correos, IBAN, números de tarjeta, teléfono, IVA y documentos de identidad, claves y las palabras de tu lista.',
@@ -122,7 +122,7 @@ export const STRINGS = {
   },
   pl: {
     path: 'pl/',
-    eyebrow: 'Eksperymentalne · Zbudowane w Blood',
+    eyebrow: 'Eksperymentalne · Zbudowane w języku programowania Blood',
     bloodHead: 'Zbudowane w Blood',
     bloodLead: 'Część, która znajduje to, co trzeba zamaskować, jest napisana w języku programowania Blood i działa w przeglądarce jako WebAssembly.',
     bloodPart: 'Znajduje adresy e-mail, numery IBAN, kart, telefonów, VAT i identyfikacyjne, klucze oraz słowa z Twojej listy.',
